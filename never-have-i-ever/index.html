@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#2a0a1e" />
+  <meta name="description" content="我從來沒有：念出「我從來沒有……」，做過的人喝！" />
+  <title>我從來沒有</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%99%8B%3C/text%3E%3C/svg%3E" />
+
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="../shared/party.css" />
+  <script src="../shared/party.js"></script>
+  <script src="data.js"></script>
+
+  <style>
+    :root {
+      --party-accent: #f9a8d4;
+      --party-accent-ink: #500724;
+      --party-sheet-bg: #3b0d2a;
+    }
+    html, body { background-color: #2a0a1e; }
+    .bg-theme {
+      background:
+        radial-gradient(70% 45% at 50% 0%, rgba(236, 72, 153, 0.28), transparent 70%),
+        radial-gradient(60% 40% at 0% 100%, rgba(249, 115, 22, 0.14), transparent 70%),
+        #2a0a1e;
+    }
+    .card-q { background: linear-gradient(150deg, #f472b6, #db2777 55%, #831843); }
+    .card-q.adult { background: linear-gradient(150deg, #f43f5e, #be123c 55%, #4c0519); }
+  </style>
+</head>
+
+<body class="bg-theme text-gray-100 antialiased">
+
+  <section id="setup-screen" class="page-shell mx-auto flex w-full max-w-md flex-col gap-4">
+    <header class="flex items-center justify-between gap-3">
+      <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <h1 class="flex-1 text-[1.7rem] font-black tracking-wide text-pink-200">🙋 我從來沒有</h1>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+    </header>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4 text-sm leading-relaxed text-gray-300">
+      輪到的人念出題目，例如「我從來沒有<b class="text-pink-200">在開會時睡著過</b>」，<b class="text-red-300">做過的人都要喝！</b>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4">
+      <h2 class="text-base font-bold">題庫</h2>
+      <div id="mode-options" class="mt-2 grid grid-cols-2 gap-2"></div>
+      <label class="mt-4 flex items-center justify-between gap-3">
+        <span>
+          <span class="block text-base font-bold">沒人喝，念題的人喝</span>
+          <span class="block text-xs text-gray-400">逼大家出狠一點的題目</span>
+        </span>
+        <input id="reader-rule" type="checkbox" class="h-6 w-6 shrink-0 accent-pink-400" />
+      </label>
+    </div>
+
+    <div id="roster" class="rounded-2xl border border-white/10 bg-black/25 p-4"></div>
+
+    <button id="start-btn" type="button" class="party-btn-primary mt-auto w-full rounded-2xl px-4 py-4 text-lg font-black shadow-lg shadow-black/40 transition-transform active:scale-95">🙋 開始</button>
+    <p class="pb-1 text-center text-xs text-gray-500">飲酒過量，有害健康 · 喝酒不開車，開車不喝酒</p>
+  </section>
+
+  <section id="game-screen" data-shake class="app-shell mx-auto hidden w-full max-w-md flex-col gap-4">
+    <header class="flex items-center justify-between gap-2">
+      <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <div class="min-w-0 flex-1">
+        <h1 class="truncate text-xl font-black text-pink-200">🙋 我從來沒有</h1>
+        <p id="badge" class="text-xs text-gray-400"></p>
+      </div>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+      <button id="settings-btn" type="button" aria-label="設定" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="settings" data-icon-class="h-5 w-5"></span>
+      </button>
+    </header>
+
+    <p id="reader" class="rounded-2xl border border-white/10 bg-black/25 px-4 py-2.5 text-center text-base font-bold" aria-live="polite"></p>
+
+    <div class="flex min-h-0 flex-1 items-center">
+      <div id="card" class="card-q w-full rounded-[2rem] p-6 text-white shadow-2xl ring-1 ring-white/30">
+        <p class="text-sm font-black tracking-[0.3em] text-white/80">我從來沒有……</p>
+        <p id="question" class="mt-4 text-[clamp(1.7rem,8vw,2.4rem)] font-black leading-snug drop-shadow"></p>
+        <p class="mt-6 text-right text-5xl" aria-hidden="true">🙋</p>
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-2">
+      <button id="reveal-btn" type="button" class="party-btn-primary attention w-full rounded-2xl px-4 py-4 text-xl font-black shadow-lg shadow-black/40 transition active:scale-95">🍺 做過的人喝！</button>
+      <button id="skip-btn" type="button" class="w-full rounded-2xl border border-white/15 bg-white/5 px-4 py-3 font-bold text-gray-200 transition active:scale-95">🔄 換一題</button>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      'use strict';
+      const { store, sound, keepScreenAwake } = Party;
+      const esc = Party.escapeHTML;
+      const DATA = window.NHIE_DATA;
+      const SETUP_KEY = 'workplace-minefield:never-have-i-ever:setup';
+
+      const $ = (id) => document.getElementById(id);
+      const els = {
+        setup: $('setup-screen'),
+        game: $('game-screen'),
+        modeOptions: $('mode-options'),
+        readerRule: $('reader-rule'),
+        startBtn: $('start-btn'),
+        settingsBtn: $('settings-btn'),
+        badge: $('badge'),
+        reader: $('reader'),
+        card: $('card'),
+        question: $('question'),
+        revealBtn: $('reveal-btn'),
+        skipBtn: $('skip-btn'),
+      };
+
+      const saved = store.getJSON(SETUP_KEY, {});
+      const setup = { mode: saved.mode === 'adult' ? 'adult' : 'normal', readerRule: saved.readerRule !== false };
+      const saveSetup = () => store.setJSON(SETUP_KEY, setup);
+      const roster = Party.roster({ container: $('roster'), min: 2, max: 12, title: '念題順序' });
+      const decks = { normal: Party.deck('nhie.normal', DATA.normal.length), adult: Party.deck('nhie.adult', DATA.adult.length) };
+      const S = { players: [], turn: 0, question: '', count: 0, busy: false };
+
+      function renderSetup() {
+        const opts = [
+          { id: 'normal', emoji: '😇', name: '一般', sub: `${DATA.normal.length} 題，同事也能玩` },
+          { id: 'adult', emoji: '🔞', name: '18 禁', sub: `${DATA.adult.length} 題，感情與曖昧` },
+        ];
+        els.modeOptions.innerHTML = opts
+          .map((o) => {
+            const on = o.id === setup.mode;
+            return `<button type="button" data-mode="${o.id}" aria-pressed="${on}" class="rounded-2xl border-2 px-3 py-3 text-left transition active:scale-95 ${on ? (o.id === 'adult' ? 'border-rose-400 bg-rose-500/25' : 'border-pink-300 bg-pink-400/20') : 'border-white/10 bg-white/5 text-gray-300'}">
+              <span class="block text-2xl" aria-hidden="true">${o.emoji}</span>
+              <span class="block text-base font-black">${o.name}</span>
+              <span class="block text-xs opacity-75">${o.sub}</span>
+            </button>`;
+          })
+          .join('');
+        els.readerRule.checked = setup.readerRule;
+      }
+
+      function showScreen(name) {
+        els.setup.classList.toggle('hidden', name !== 'setup');
+        els.setup.classList.toggle('flex', name === 'setup');
+        els.game.classList.toggle('hidden', name !== 'game');
+        els.game.classList.toggle('flex', name === 'game');
+        window.scrollTo(0, 0);
+      }
+
+      const reader = () => S.players[S.turn % S.players.length];
+
+      function showQuestion() {
+        S.question = DATA[setup.mode][decks[setup.mode].draw()];
+        els.question.textContent = S.question;
+        els.card.classList.toggle('adult', setup.mode === 'adult');
+        els.reader.innerHTML = `📣 由 <b class="text-pink-200">${esc(reader())}</b> 大聲念出來`;
+        els.badge.textContent = `${setup.mode === 'adult' ? '🔞 18 禁' : '😇 一般'} · 第 ${S.count + 1} 題`;
+        Party.replayAnimation(els.card, 'flip-in');
+        sound.ding();
+      }
+
+      async function reveal() {
+        if (S.busy) return;
+        S.busy = true;
+        sound.unlock();
+        keepScreenAwake();
+        sound.fanfare();
+        Party.vibrate([60, 40, 60]);
+        await Party.sheet({
+          html: `
+            <div class="py-2 text-center">
+              <p class="text-6xl" aria-hidden="true">🍻</p>
+              <p class="mt-2 text-3xl font-black">做過的人喝一口！</p>
+              <p class="mt-2 text-gray-300">我從來沒有${esc(S.question)}</p>
+              ${setup.readerRule ? `<p class="mt-2 text-sm text-pink-200">沒有人喝的話，念題的 ${esc(reader())} 自己喝 😏</p>` : ''}
+            </div>`,
+          actions: [{ label: '下一題 →', value: true, variant: 'primary' }],
+        });
+        S.busy = false;
+        S.count += 1;
+        S.turn += 1;
+        showQuestion();
+      }
+
+      els.modeOptions.addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-mode]');
+        if (!btn || btn.dataset.mode === setup.mode) return;
+        if (btn.dataset.mode === 'adult' && !(await Party.adultGate())) return;
+        setup.mode = btn.dataset.mode;
+        saveSetup();
+        renderSetup();
+      });
+      els.readerRule.addEventListener('change', () => {
+        setup.readerRule = els.readerRule.checked;
+        saveSetup();
+      });
+      els.startBtn.addEventListener('click', () => {
+        sound.unlock();
+        S.players = roster.names;
+        S.turn = 0;
+        S.count = 0;
+        showScreen('game');
+        showQuestion();
+      });
+      els.settingsBtn.addEventListener('click', () => {
+        if (!S.busy) showScreen('setup');
+      });
+      els.revealBtn.addEventListener('click', reveal);
+      els.skipBtn.addEventListener('click', () => {
+        if (!S.busy) showQuestion();
+      });
+
+      Party.mountIcons();
+      document.querySelectorAll('[data-sound-toggle]').forEach((b) => Party.bindSoundToggle(b));
+      renderSetup();
+      showScreen('setup');
+
+      window.__nhie = { get state() { return { ...S, mode: setup.mode }; } };
+    })();
+  </script>
+</body>
+</html>

@@ -335,7 +335,349 @@
     if (document.visibilityState === 'visible' && wakeLockWanted) keepScreenAwake();
   });
 
+  /* =========================================================
+   * 以下是給新遊戲用的共用元件（舊的三款各自有自己的版本）
+   * 顏色主題用 CSS 變數：--party-accent、--party-accent-ink、--party-sheet-bg
+   * ========================================================= */
+  const COLORS = ['#ef4444', '#38bdf8', '#f59e0b', '#10b981', '#a78bfa', '#f472b6', '#fb923c', '#a3e635', '#22d3ee', '#e879f9', '#facc15', '#94a3b8'];
+
+  // 動態建立一次性的 DOM（第一次用到才插進 <body>）
+  function ensureElement(id, html) {
+    let el = document.getElementById(id);
+    if (!el) {
+      const wrap = document.createElement('div');
+      wrap.innerHTML = html.trim();
+      el = wrap.firstElementChild;
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+
+  /* ---------- 底部彈出卡片 ---------- */
+  const SHEET_ACTIONS = {
+    primary: 'party-btn-primary',
+    danger: 'bg-red-500 text-white',
+    good: 'bg-emerald-500 text-white',
+    info: 'bg-sky-500 text-white',
+    secondary: 'border border-white/15 bg-white/5 text-gray-100',
+  };
+  let sheetResolve = null;
+
+  /**
+   * 顯示底部彈出卡片，回傳使用者按的按鈕 value。
+   * actions: [{ label, value, variant, disabled, span, color }]
+   *   variant：primary（遊戲主題色）/ danger / good / info / secondary
+   *   color  ：自訂顏色（例如玩家顏色），會蓋過 variant
+   *   span   ：在兩欄排版時佔滿整列
+   */
+  function sheet({ html = '', actions, columns = 1, dismissible = false } = {}) {
+    const root = ensureElement(
+      'party-sheet',
+      `<div id="party-sheet" class="fixed inset-0 z-40 hidden" role="dialog" aria-modal="true">
+        <div data-backdrop class="fade-in absolute inset-0 bg-black/65"></div>
+        <div data-panel class="party-sheet-panel absolute inset-x-0 bottom-0 mx-auto max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border-t border-white/10 px-5 pt-5 text-gray-100 shadow-2xl"></div>
+      </div>`
+    );
+    const panel = root.querySelector('[data-panel]');
+    const backdrop = root.querySelector('[data-backdrop]');
+    const list = actions || [{ label: '好', value: true, variant: 'primary' }];
+
+    const buttons = list
+      .map((a, i) => {
+        const style = a.color ? `style="background:${a.color}2e;border:2px solid ${a.color};color:#fff"` : '';
+        const cls = a.color ? '' : SHEET_ACTIONS[a.variant || 'secondary'];
+        return `<button type="button" data-action="${i}" ${a.disabled ? 'disabled' : ''} ${style}
+          class="${a.span ? 'col-span-full' : ''} w-full rounded-2xl px-4 py-3.5 text-base font-black shadow-lg shadow-black/30 transition enabled:active:scale-95 disabled:opacity-35 ${cls}">${a.label}</button>`;
+      })
+      .join('');
+    // 前一張還開著就先收掉（回傳 null），再畫新的
+    if (sheetResolve) sheetResolve(null);
+
+    panel.innerHTML = `${html}<div class="mt-5 grid gap-2.5 ${columns === 2 ? 'grid-cols-2' : 'grid-cols-1'}">${buttons}</div>`;
+    root.classList.remove('hidden');
+    replayAnimation(panel, 'sheet-up');
+
+    return new Promise((resolve) => {
+      const close = (value) => {
+        if (sheetResolve !== finish) return;
+        sheetResolve = null;
+        root.classList.add('hidden');
+        panel.innerHTML = '';
+        resolve(value);
+      };
+      const finish = (value) => close(value);
+      sheetResolve = finish;
+      panel.querySelectorAll('[data-action]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sound.unlock();
+          close(list[Number(btn.dataset.action)].value);
+        });
+      });
+      backdrop.onclick = dismissible ? () => close(null) : null;
+    });
+  }
+
+  const isSheetOpen = () => {
+    const root = document.getElementById('party-sheet');
+    return !!root && !root.classList.contains('hidden');
+  };
+
+  /* ---------- 喝酒特效：警報、震動、紅光、畫面晃動 ---------- */
+  function drinkAlert(shakeTarget) {
+    const flash = ensureElement('party-flash', '<div id="party-flash" class="pointer-events-none fixed inset-0 z-50 bg-red-600 opacity-0" aria-hidden="true"></div>');
+    sound.alarm();
+    vibrate([400, 120, 400]);
+    replayAnimation(flash, 'flash');
+    replayAnimation(shakeTarget || document.querySelector('[data-shake]') || document.body, 'shake');
+  }
+
+  /* ---------- 18 禁確認 ---------- */
+  function adultGate() {
+    return sheet({
+      html: `
+        <div class="text-center">
+          <p class="text-5xl" aria-hidden="true">🔞</p>
+          <h2 class="mt-2 text-2xl font-black">18 禁題庫</h2>
+          <p class="mt-2 text-gray-300">內容包含曖昧、感情與輕度肢體接觸。<br />請確認<b class="text-rose-200">所有玩家都已滿 18 歲</b>，並且都同意玩這個尺度。</p>
+          <p class="mt-2 text-xs text-gray-400">任何人都可以隨時選擇喝酒跳過；身體接觸一定要對方同意。</p>
+        </div>`,
+      actions: [
+        { label: '大家都滿 18 歲，開啟', value: true, variant: 'danger' },
+        { label: '算了，玩一般的', value: false, variant: 'secondary' },
+      ],
+      dismissible: true,
+    }).then((ok) => ok === true);
+  }
+
+  /* ---------- 牌組：洗牌後依序抽，抽完重洗，存在 localStorage ---------- */
+  function deck(key, size) {
+    const storeKey = `workplace-minefield:deck:${key}`;
+    return {
+      draw() {
+        let list = store.getJSON(storeKey, []);
+        list = Array.isArray(list) ? list.filter((i) => Number.isInteger(i) && i >= 0 && i < size) : [];
+        if (!list.length) list = shuffle(Array.from({ length: size }, (_, i) => i));
+        const idx = list.shift();
+        store.setJSON(storeKey, list);
+        return idx;
+      },
+      reset() {
+        store.remove(storeKey);
+      },
+    };
+  }
+
+  /* ---------- 共用玩家名單（所有新遊戲共用，輸入一次就好） ---------- */
+  const ROSTER_KEY = 'workplace-minefield:players';
+
+  function loadRosterNames() {
+    const saved = store.getJSON(ROSTER_KEY, null);
+    const names = Array.isArray(saved) ? saved.filter((n) => typeof n === 'string').slice(0, 12) : [];
+    while (names.length < 4) names.push('');
+    return names;
+  }
+
+  /**
+   * 在 container 裡畫出玩家名單（名字輸入框、刪除、新增）。
+   * 回傳 { names, count, render }，names 會把空白補成「玩家N」。
+   */
+  function roster({ container, min = 2, max = 12, title = '玩家', onChange } = {}) {
+    let names = loadRosterNames();
+    while (names.length < min) names.push('');
+
+    const visible = () => names.slice(0, max);
+    const save = () => store.setJSON(ROSTER_KEY, names);
+
+    function render() {
+      const list = visible();
+      const count = list.length;
+      container.innerHTML = `
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-bold">${title} <span class="text-sm font-normal text-gray-400">（${count} 人，${min}–${max} 人）</span></h2>
+          <button type="button" data-roster-add ${count >= max ? 'disabled' : ''}
+            class="rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-sm font-bold text-white transition enabled:active:scale-95 disabled:opacity-30">＋ 新增</button>
+        </div>
+        <div class="mt-3 grid grid-cols-2 gap-2">
+          ${list
+            .map(
+              (name, i) => `
+            <div class="flex min-w-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 py-1 pl-2 pr-1" style="border-left:4px solid ${COLORS[i % COLORS.length]}">
+              <input data-roster-name="${i}" type="text" maxlength="8" autocomplete="off" enterkeyhint="done"
+                value="${escapeHTML(name)}" placeholder="玩家${i + 1}" aria-label="玩家 ${i + 1} 名字"
+                class="min-w-0 flex-1 bg-transparent py-1.5 text-base font-bold text-white placeholder:text-gray-500 focus:outline-none" />
+              <button type="button" data-roster-remove="${i}" aria-label="刪除玩家 ${i + 1}" ${count <= min ? 'disabled' : ''}
+                class="shrink-0 rounded-lg px-2 py-1 text-gray-400 transition enabled:hover:text-red-300 enabled:active:scale-90 disabled:opacity-20">✕</button>
+            </div>`
+            )
+            .join('')}
+        </div>`;
+    }
+
+    container.addEventListener('input', (event) => {
+      const i = event.target.dataset.rosterName;
+      if (i === undefined) return;
+      names[Number(i)] = event.target.value;
+      save();
+      if (onChange) onChange();
+    });
+    container.addEventListener('click', (event) => {
+      if (event.target.closest('[data-roster-add]')) {
+        if (visible().length >= max) return;
+        names.splice(visible().length, 0, '');
+        save();
+        render();
+        const inputs = container.querySelectorAll('input');
+        inputs[inputs.length - 1].focus();
+        if (onChange) onChange();
+        return;
+      }
+      const rm = event.target.closest('[data-roster-remove]');
+      if (rm && visible().length > min) {
+        names.splice(Number(rm.dataset.rosterRemove), 1);
+        save();
+        render();
+        if (onChange) onChange();
+      }
+    });
+
+    render();
+    return {
+      get names() {
+        return visible().map((n, i) => n.trim() || `玩家${i + 1}`);
+      },
+      get count() {
+        return visible().length;
+      },
+      render,
+    };
+  }
+
+  /* ---------- 輪流偷看：交給某人 → 按住看 → 放開蓋住 → 下一位 ---------- */
+  function peek({ players, render, title = '偷看時間', hint = '按住下面的卡片才會顯示，放開就蓋起來。' }) {
+    const root = ensureElement(
+      'party-peek',
+      `<div id="party-peek" class="fixed inset-0 z-40 hidden overflow-y-auto bg-gray-950/95" role="dialog" aria-modal="true"></div>`
+    );
+    root.classList.remove('hidden');
+
+    return new Promise((resolve) => {
+      let i = 0;
+
+      function handoff() {
+        const color = COLORS[i % COLORS.length];
+        root.innerHTML = `
+          <div class="mx-auto flex min-h-full w-full max-w-md flex-col items-center justify-center gap-5 px-6 py-10 text-center">
+            <p class="text-sm font-bold tracking-[0.3em] text-gray-400">${escapeHTML(title)} · ${i + 1} / ${players.length}</p>
+            <p class="text-lg text-gray-300">請把手機交給</p>
+            <p class="pop text-5xl font-black" style="color:${color}">${escapeHTML(players[i])}</p>
+            <p class="text-sm text-gray-400">其他人先別偷看喔 🙈</p>
+            <button type="button" data-peek-ready class="party-btn-primary mt-4 w-full rounded-2xl px-4 py-4 text-lg font-black shadow-lg transition active:scale-95">我是 ${escapeHTML(players[i])}，開始看</button>
+          </div>`;
+        root.querySelector('[data-peek-ready]').addEventListener('click', view);
+      }
+
+      function view() {
+        let seen = false;
+        root.innerHTML = `
+          <div class="mx-auto flex min-h-full w-full max-w-md flex-col items-center justify-center gap-4 px-6 py-10 text-center">
+            <p class="text-lg font-black">${escapeHTML(players[i])}</p>
+            <p class="text-sm text-gray-400">${hint}</p>
+            <div data-peek-card role="button" tabindex="0" aria-label="按住偷看"
+              class="no-touch-ui relative flex aspect-[4/3] w-full select-none items-center justify-center overflow-hidden rounded-3xl border-2 border-dashed border-white/25 bg-white/5 p-5">
+              <div data-peek-cover class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-gray-800">
+                <span class="text-5xl" aria-hidden="true">👀</span>
+                <span class="text-lg font-black text-gray-200">按住這裡偷看</span>
+              </div>
+              <div data-peek-content class="pointer-events-none invisible w-full">${render(i)}</div>
+            </div>
+            <button type="button" data-peek-next disabled
+              class="party-btn-primary w-full rounded-2xl px-4 py-4 text-lg font-black shadow-lg transition enabled:active:scale-95 disabled:opacity-30">
+              ${i + 1 < players.length ? '看好了，交給下一位 →' : '看好了，大家都看完了 ✓'}
+            </button>
+          </div>`;
+        const card = root.querySelector('[data-peek-card]');
+        const cover = root.querySelector('[data-peek-cover]');
+        const content = root.querySelector('[data-peek-content]');
+        const next = root.querySelector('[data-peek-next]');
+        const show = (on) => {
+          cover.classList.toggle('invisible', on);
+          content.classList.toggle('invisible', !on);
+          if (on && !seen) {
+            seen = true;
+            next.disabled = false;
+          }
+        };
+        card.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          show(true);
+        });
+        ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => card.addEventListener(ev, () => show(false)));
+        card.addEventListener('contextmenu', (e) => e.preventDefault());
+        // 鍵盤：按住空白鍵偷看
+        card.addEventListener('keydown', (e) => {
+          if (e.key === ' ' || e.key === 'Enter') show(true);
+        });
+        card.addEventListener('keyup', () => show(false));
+        next.addEventListener('click', () => {
+          i += 1;
+          if (i < players.length) {
+            handoff();
+          } else {
+            root.classList.add('hidden');
+            root.innerHTML = '';
+            resolve();
+          }
+        });
+      }
+
+      handoff();
+    });
+  }
+
+  /* ---------- 全螢幕 3-2-1 倒數 ---------- */
+  async function countdown(n = 3, finalText = '開始！') {
+    const root = ensureElement(
+      'party-countdown',
+      `<div id="party-countdown" class="pointer-events-none fixed inset-0 z-50 hidden items-center justify-center bg-black/55" aria-live="assertive"></div>`
+    );
+    root.classList.remove('hidden');
+    root.classList.add('flex');
+    for (let k = n; k >= 1; k -= 1) {
+      root.innerHTML = `<span class="count-pop text-[9rem] font-black leading-none text-white drop-shadow-[0_0_30px_rgba(255,255,255,0.5)]">${k}</span>`;
+      sound.tick();
+      vibrate(30);
+      await wait(800);
+    }
+    root.innerHTML = `<span class="count-pop px-6 text-center text-7xl font-black leading-tight text-amber-300 drop-shadow-[0_0_30px_rgba(251,191,36,0.6)]">${escapeHTML(finalText)}</span>`;
+    sound.fanfare();
+    vibrate([60, 40, 60]);
+    await wait(900);
+    root.classList.add('hidden');
+    root.classList.remove('flex');
+    root.innerHTML = '';
+  }
+
+  // 口數 → 「3 口」「半杯」「一杯」「1 杯半」（10 口 = 一杯）
+  function formatDrinks(n) {
+    const cups = Math.floor(n / 10);
+    const rest = n % 10;
+    if (cups === 0) return rest === 5 ? '半杯' : `${rest} 口`;
+    if (rest === 0) return cups === 1 ? '一杯' : `${cups} 杯`;
+    if (rest === 5) return `${cups} 杯半`;
+    return `${cups} 杯又 ${rest} 口`;
+  }
+
   window.Party = {
+    COLORS,
+    formatDrinks,
+    sheet,
+    isSheetOpen,
+    drinkAlert,
+    adultGate,
+    deck,
+    roster,
+    peek,
+    countdown,
     store,
     randomInt,
     pickOne,

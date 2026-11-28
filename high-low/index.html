@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#062016" />
+  <meta name="description" content="比大小：猜下一張牌比較大還是比較小，猜對累積口數，猜錯一次喝完！" />
+  <title>比大小</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%83%8F%3C/text%3E%3C/svg%3E" />
+
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="../shared/party.css" />
+  <script src="../shared/party.js"></script>
+
+  <style>
+    :root {
+      --party-accent: #fbbf24;
+      --party-accent-ink: #1f1300;
+      --party-sheet-bg: #0b2b1f;
+    }
+    html, body { background-color: #062016; }
+    .bg-theme {
+      background:
+        radial-gradient(80% 55% at 50% 35%, rgba(16, 185, 129, 0.28), transparent 70%),
+        #062016;
+    }
+    .playing-card {
+      position: relative;
+      width: clamp(108px, 34vw, 150px);
+      aspect-ratio: 5 / 7;
+      border-radius: 14px;
+      background: linear-gradient(160deg, #ffffff, #f1f5f9);
+      box-shadow: 0 14px 30px -10px rgba(0, 0, 0, 0.8), inset 0 -3px 0 rgba(0, 0, 0, 0.08);
+      color: #111827;
+    }
+    .playing-card.red { color: #dc2626; }
+    .playing-card .corner { position: absolute; display: flex; flex-direction: column; align-items: center; line-height: 1; font-weight: 900; }
+    .playing-card .corner.tl { top: 8px; left: 9px; }
+    .playing-card .corner.br { bottom: 8px; right: 9px; transform: rotate(180deg); }
+    .playing-card .corner .r { font-size: clamp(18px, 6vw, 24px); }
+    .playing-card .corner .s { font-size: clamp(14px, 4.5vw, 18px); }
+    .playing-card .center { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: clamp(44px, 15vw, 64px); }
+    .card-back {
+      width: clamp(108px, 34vw, 150px);
+      aspect-ratio: 5 / 7;
+      border-radius: 14px;
+      border: 5px solid #fff;
+      background:
+        repeating-linear-gradient(45deg, #b91c1c 0 8px, #991b1b 8px 16px);
+      box-shadow: 0 14px 30px -10px rgba(0, 0, 0, 0.8);
+    }
+  </style>
+</head>
+
+<body class="bg-theme text-gray-100 antialiased">
+
+  <section id="setup-screen" class="page-shell mx-auto flex w-full max-w-md flex-col gap-4">
+    <header class="flex items-center justify-between gap-3">
+      <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <h1 class="flex-1 text-[1.7rem] font-black tracking-wide text-emerald-200">🔼 比大小</h1>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+    </header>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4 text-sm leading-relaxed text-gray-300">
+      <ul class="list-disc space-y-1 pl-5">
+        <li>猜下一張牌比現在這張<b class="text-emerald-200">大</b>還是<b class="text-emerald-200">小</b>（A 最小、K 最大，<b>同點算輸</b>）。</li>
+        <li>每猜對一次，賭注 <b class="text-amber-200">+1 口</b>；猜錯就把賭注<b class="text-red-300">一次喝完</b>，換下一位。</li>
+        <li>連續猜對 3 次以上，可以把賭注<b>傳給下一位</b>。</li>
+      </ul>
+    </div>
+
+    <div id="roster" class="rounded-2xl border border-white/10 bg-black/25 p-4"></div>
+
+    <button id="start-btn" type="button" class="party-btn-primary mt-auto w-full rounded-2xl px-4 py-4 text-lg font-black shadow-lg shadow-black/40 transition-transform active:scale-95">🃏 發牌</button>
+    <p class="pb-1 text-center text-xs text-gray-500">飲酒過量，有害健康 · 喝酒不開車，開車不喝酒</p>
+  </section>
+
+  <section id="game-screen" data-shake class="page-shell mx-auto hidden w-full max-w-md flex-col gap-3">
+    <header class="flex items-center justify-between gap-2">
+      <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <h1 class="min-w-0 flex-1 truncate text-xl font-black text-emerald-200">🔼 比大小</h1>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+      <button id="settings-btn" type="button" aria-label="設定" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="settings" data-icon-class="h-5 w-5"></span>
+      </button>
+    </header>
+
+    <div class="flex items-center justify-between rounded-2xl border border-white/10 bg-black/30 px-4 py-2.5">
+      <p id="turn" class="text-base font-bold" aria-live="polite"></p>
+      <p class="text-right">
+        <span class="block text-[11px] tracking-widest text-amber-200/70">賭注</span>
+        <span id="pot" class="text-2xl font-black tabular-nums text-amber-300"></span>
+      </p>
+    </div>
+
+    <div class="flex items-center justify-center gap-4 py-2">
+      <div class="flex flex-col items-center gap-1.5">
+        <div id="current-card"></div>
+        <span class="text-xs text-gray-400">現在這張</span>
+      </div>
+      <span class="text-2xl text-emerald-200/60" aria-hidden="true">→</span>
+      <div class="flex flex-col items-center gap-1.5">
+        <div id="next-card"></div>
+        <span id="deck-left" class="text-xs text-gray-400"></span>
+      </div>
+    </div>
+
+    <p id="result" class="min-h-[1.5rem] text-center text-base font-bold" aria-live="polite"></p>
+
+    <div class="grid grid-cols-2 gap-3">
+      <button id="hi-btn" type="button" class="rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 px-3 py-4 text-white shadow-lg shadow-black/40 transition enabled:active:scale-95 disabled:opacity-40">
+        <span class="block text-2xl font-black">⬆ 大</span>
+        <span id="hi-odds" class="block text-xs opacity-85"></span>
+      </button>
+      <button id="lo-btn" type="button" class="rounded-2xl bg-gradient-to-b from-sky-400 to-sky-600 px-3 py-4 text-white shadow-lg shadow-black/40 transition enabled:active:scale-95 disabled:opacity-40">
+        <span class="block text-2xl font-black">⬇ 小</span>
+        <span id="lo-odds" class="block text-xs opacity-85"></span>
+      </button>
+    </div>
+    <button id="pass-btn" type="button" class="w-full rounded-2xl border border-amber-300/50 bg-amber-400/15 px-4 py-3 font-black text-amber-100 transition enabled:active:scale-95 disabled:opacity-30"></button>
+
+    <section class="rounded-2xl border border-white/10 bg-black/25 p-3" aria-label="戰績">
+      <h2 class="text-xs font-bold tracking-widest text-emerald-200/70">戰績（🍺 喝了幾口）</h2>
+      <ul id="stats" class="mt-2 grid grid-cols-2 gap-1.5 text-sm"></ul>
+    </section>
+  </section>
+
+  <script>
+    (() => {
+      'use strict';
+      const { shuffle, sound, wait, keepScreenAwake } = Party;
+      const esc = Party.escapeHTML;
+      const fmt = Party.formatDrinks;
+
+      const SUITS = [
+        { s: '♠', red: false },
+        { s: '♥', red: true },
+        { s: '♦', red: true },
+        { s: '♣', red: false },
+      ];
+      const RANK_LABEL = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
+      const PASS_AFTER = 3;
+
+      const $ = (id) => document.getElementById(id);
+      const els = {
+        setup: $('setup-screen'),
+        game: $('game-screen'),
+        startBtn: $('start-btn'),
+        settingsBtn: $('settings-btn'),
+        turn: $('turn'),
+        pot: $('pot'),
+        currentCard: $('current-card'),
+        nextCard: $('next-card'),
+        deckLeft: $('deck-left'),
+        result: $('result'),
+        hiBtn: $('hi-btn'),
+        loBtn: $('lo-btn'),
+        hiOdds: $('hi-odds'),
+        loOdds: $('lo-odds'),
+        passBtn: $('pass-btn'),
+        stats: $('stats'),
+      };
+
+      const roster = Party.roster({ container: $('roster'), min: 2, max: 12, title: '輪流順序' });
+      const S = { deck: [], current: null, pot: 1, streak: 0, players: [], drinks: [], turn: 0, busy: false };
+
+      const label = (c) => RANK_LABEL[c.rank] || String(c.rank);
+
+      function freshDeck(exclude) {
+        const all = [];
+        SUITS.forEach((suit) => {
+          for (let rank = 1; rank <= 13; rank += 1) all.push({ rank, s: suit.s, red: suit.red });
+        });
+        return shuffle(all.filter((c) => !exclude || !(c.rank === exclude.rank && c.s === exclude.s)));
+      }
+
+      function cardHTML(c) {
+        return `
+          <div class="playing-card ${c.red ? 'red' : ''}" aria-label="${c.s}${label(c)}">
+            <div class="corner tl"><span class="r">${label(c)}</span><span class="s">${c.s}</span></div>
+            <div class="center">${c.s}</div>
+            <div class="corner br"><span class="r">${label(c)}</span><span class="s">${c.s}</span></div>
+          </div>`;
+      }
+
+      const backHTML = () => '<div class="card-back" aria-label="下一張（蓋著）"></div>';
+      const who = () => S.players[S.turn % S.players.length];
+
+      function odds() {
+        // 牌堆抽完時，下一張會從重洗的新牌堆抽
+        const pool = S.deck.length ? S.deck : freshDeck(S.current);
+        const n = pool.length;
+        const hi = pool.filter((c) => c.rank > S.current.rank).length;
+        const lo = pool.filter((c) => c.rank < S.current.rank).length;
+        return { hi: Math.round((hi / n) * 100), lo: Math.round((lo / n) * 100) };
+      }
+
+      function render() {
+        els.turn.innerHTML = `輪到 <b class="text-emerald-200">${esc(who())}</b>${S.streak ? ` · 連對 ${S.streak}` : ''}`;
+        els.pot.textContent = fmt(S.pot);
+        els.currentCard.innerHTML = cardHTML(S.current);
+        els.nextCard.innerHTML = backHTML();
+        els.deckLeft.textContent = `牌堆剩 ${S.deck.length} 張`;
+        const o = odds();
+        els.hiOdds.textContent = `機率 ${o.hi}%`;
+        els.loOdds.textContent = `機率 ${o.lo}%`;
+        els.hiBtn.disabled = S.busy;
+        els.loBtn.disabled = S.busy;
+        const canPass = S.streak >= PASS_AFTER && !S.busy;
+        els.passBtn.disabled = !canPass;
+        els.passBtn.textContent = canPass
+          ? `🤝 收手，把 ${fmt(S.pot)} 傳給 ${S.players[(S.turn + 1) % S.players.length]}`
+          : `連對 ${PASS_AFTER} 次就能收手傳給下一位（目前 ${S.streak} 次）`;
+        els.stats.innerHTML = S.players
+          .map(
+            (p, i) => `<li class="flex min-w-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 ${i === S.turn % S.players.length ? 'bg-emerald-400/20 ring-1 ring-emerald-300/60' : 'bg-white/5'}">
+              <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background:${Party.COLORS[i % Party.COLORS.length]}"></span>
+              <span class="min-w-0 flex-1 truncate font-bold">${esc(p)}</span>
+              <span class="shrink-0 tabular-nums text-xs text-gray-300">🍺${S.drinks[i]}</span>
+            </li>`
+          )
+          .join('');
+      }
+
+      function start() {
+        S.players = roster.names;
+        S.drinks = S.players.map(() => 0);
+        S.deck = freshDeck();
+        S.current = S.deck.pop();
+        S.pot = 1;
+        S.streak = 0;
+        S.turn = 0;
+        S.busy = false;
+        els.result.textContent = '';
+        render();
+      }
+
+      async function guess(dir) {
+        if (S.busy) return;
+        S.busy = true;
+        sound.unlock();
+        keepScreenAwake();
+        if (!S.deck.length) {
+          S.deck = freshDeck(S.current);
+          els.result.textContent = '🔄 牌用完了，重新洗牌！';
+          await wait(600);
+        }
+        const next = S.deck.pop();
+        render();
+        // 翻牌
+        els.nextCard.innerHTML = cardHTML(next);
+        Party.replayAnimation(els.nextCard, 'flip-in');
+        sound.tick();
+        await wait(650);
+
+        const win = dir === 'hi' ? next.rank > S.current.rank : next.rank < S.current.rank;
+        const same = next.rank === S.current.rank;
+        S.current = next;
+
+        if (win) {
+          S.pot += 1;
+          S.streak += 1;
+          sound.coin();
+          els.result.innerHTML = `<span class="text-emerald-300">✅ 猜對了！賭注變成 ${fmt(S.pot)}</span>`;
+          S.busy = false;
+          render();
+          return;
+        }
+
+        const idx = S.turn % S.players.length;
+        const amount = S.pot;
+        S.drinks[idx] += amount;
+        els.result.innerHTML = `<span class="text-red-300">❌ ${same ? '同點，算輸！' : '猜錯了！'}</span>`;
+        Party.drinkAlert(els.game);
+        await Party.sheet({
+          html: `
+            <div class="py-2 text-center">
+              <p class="text-6xl" aria-hidden="true">🍺</p>
+              <p class="mt-2 text-3xl font-black">${esc(S.players[idx])} 喝 ${fmt(amount)}！</p>
+              <p class="mt-1 text-sm text-gray-400">${same ? '同點算輸' : `猜${dir === 'hi' ? '大' : '小'}，結果是 ${next.s}${label(next)}`}，連對 ${S.streak} 次後倒下</p>
+            </div>`,
+          actions: [{ label: `換 ${esc(S.players[(idx + 1) % S.players.length])} →`, value: true, variant: 'primary' }],
+        });
+        S.pot = 1;
+        S.streak = 0;
+        S.turn += 1;
+        S.busy = false;
+        els.result.textContent = '';
+        render();
+      }
+
+      function pass() {
+        if (S.busy || S.streak < PASS_AFTER) return;
+        sound.ding();
+        S.streak = 0;
+        S.turn += 1;
+        els.result.innerHTML = `<span class="text-amber-200">🤝 收手！${fmt(S.pot)} 的賭注傳給 ${esc(who())}</span>`;
+        render();
+      }
+
+      els.startBtn.addEventListener('click', () => {
+        sound.unlock();
+        start();
+        els.setup.classList.add('hidden');
+        els.setup.classList.remove('flex');
+        els.game.classList.remove('hidden');
+        els.game.classList.add('flex');
+        window.scrollTo(0, 0);
+      });
+      els.settingsBtn.addEventListener('click', () => {
+        if (S.busy) return;
+        els.game.classList.add('hidden');
+        els.game.classList.remove('flex');
+        els.setup.classList.remove('hidden');
+        els.setup.classList.add('flex');
+      });
+      els.hiBtn.addEventListener('click', () => guess('hi'));
+      els.loBtn.addEventListener('click', () => guess('lo'));
+      els.passBtn.addEventListener('click', pass);
+
+      Party.mountIcons();
+      document.querySelectorAll('[data-sound-toggle]').forEach((b) => Party.bindSoundToggle(b));
+
+      window.__highLow = { get state() { return S; } };
+    })();
+  </script>
+</body>
+</html>

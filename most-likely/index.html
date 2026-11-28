@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#071a2e" />
+  <meta name="description" content="誰最可能：倒數 3、2、1 大家同時指人，被指最多的人喝！" />
+  <title>誰最可能</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%91%89%3C/text%3E%3C/svg%3E" />
+
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="../shared/party.css" />
+  <script src="../shared/party.js"></script>
+  <script src="data.js"></script>
+
+  <style>
+    :root {
+      --party-accent: #7dd3fc;
+      --party-accent-ink: #082f49;
+      --party-sheet-bg: #0c2340;
+    }
+    html, body { background-color: #071a2e; }
+    .bg-theme {
+      background:
+        radial-gradient(70% 45% at 50% 0%, rgba(56, 189, 248, 0.25), transparent 70%),
+        radial-gradient(60% 40% at 100% 100%, rgba(99, 102, 241, 0.18), transparent 70%),
+        #071a2e;
+    }
+    .card-q { background: linear-gradient(150deg, #38bdf8, #2563eb 55%, #312e81); }
+    .card-q.adult { background: linear-gradient(150deg, #fb7185, #db2777 55%, #581c87); }
+  </style>
+</head>
+
+<body class="bg-theme text-gray-100 antialiased">
+
+  <section id="setup-screen" class="page-shell mx-auto flex w-full max-w-md flex-col gap-4">
+    <header class="flex items-center justify-between gap-3">
+      <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <h1 class="flex-1 text-[1.7rem] font-black tracking-wide text-sky-200">👉 誰最可能</h1>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+    </header>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4 text-sm leading-relaxed text-gray-300">
+      <p>螢幕出現題目，例如「誰最可能<b class="text-sky-200">在尾牙喝到斷片</b>？」</p>
+      <p class="mt-1">倒數 <b class="text-sky-200">3、2、1</b> 後大家<b>同時用手指指一個人</b>（指自己也可以），<b class="text-red-300">被指最多的人喝！</b>平手的一起喝。</p>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4">
+      <h2 class="text-base font-bold">題庫</h2>
+      <div id="mode-options" class="mt-2 grid grid-cols-2 gap-2"></div>
+    </div>
+
+    <button id="start-btn" type="button" class="party-btn-primary mt-auto w-full rounded-2xl px-4 py-4 text-lg font-black shadow-lg shadow-black/40 transition-transform active:scale-95">👉 開始</button>
+    <p class="pb-1 text-center text-xs text-gray-500">飲酒過量，有害健康 · 喝酒不開車，開車不喝酒</p>
+  </section>
+
+  <section id="game-screen" data-shake class="app-shell mx-auto hidden w-full max-w-md flex-col gap-4">
+    <header class="flex items-center justify-between gap-2">
+      <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <div class="min-w-0 flex-1">
+        <h1 class="truncate text-xl font-black text-sky-200">👉 誰最可能</h1>
+        <p id="badge" class="text-xs text-gray-400"></p>
+      </div>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+      <button id="settings-btn" type="button" aria-label="設定" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="settings" data-icon-class="h-5 w-5"></span>
+      </button>
+    </header>
+
+    <div class="flex min-h-0 flex-1 items-center">
+      <div id="card" class="card-q w-full rounded-[2rem] p-6 text-white shadow-2xl ring-1 ring-white/30">
+        <p class="text-sm font-black tracking-[0.3em] text-white/80">誰最可能……</p>
+        <p id="question" class="mt-4 text-[clamp(1.7rem,8vw,2.4rem)] font-black leading-snug drop-shadow"></p>
+        <p class="mt-6 text-right text-5xl" aria-hidden="true">👉</p>
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-2">
+      <button id="point-btn" type="button" class="party-btn-primary attention w-full rounded-2xl px-4 py-4 text-xl font-black shadow-lg shadow-black/40 transition active:scale-95">👉 3、2、1 指！</button>
+      <button id="skip-btn" type="button" class="w-full rounded-2xl border border-white/15 bg-white/5 px-4 py-3 font-bold text-gray-200 transition active:scale-95">🔄 換一題</button>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      'use strict';
+      const { store, sound, keepScreenAwake } = Party;
+      const esc = Party.escapeHTML;
+      const DATA = window.MOST_LIKELY_DATA;
+      const SETUP_KEY = 'workplace-minefield:most-likely:setup';
+
+      const $ = (id) => document.getElementById(id);
+      const els = {
+        setup: $('setup-screen'),
+        game: $('game-screen'),
+        modeOptions: $('mode-options'),
+        startBtn: $('start-btn'),
+        settingsBtn: $('settings-btn'),
+        badge: $('badge'),
+        card: $('card'),
+        question: $('question'),
+        pointBtn: $('point-btn'),
+        skipBtn: $('skip-btn'),
+      };
+
+      const saved = store.getJSON(SETUP_KEY, {});
+      const setup = { mode: saved.mode === 'adult' ? 'adult' : 'normal' };
+      const decks = { normal: Party.deck('most-likely.normal', DATA.normal.length), adult: Party.deck('most-likely.adult', DATA.adult.length) };
+      const S = { question: '', count: 0, busy: false };
+
+      function renderSetup() {
+        const opts = [
+          { id: 'normal', emoji: '😇', name: '一般', sub: `${DATA.normal.length} 題，同事也能玩` },
+          { id: 'adult', emoji: '🔞', name: '18 禁', sub: `${DATA.adult.length} 題，感情與曖昧` },
+        ];
+        els.modeOptions.innerHTML = opts
+          .map((o) => {
+            const on = o.id === setup.mode;
+            return `<button type="button" data-mode="${o.id}" aria-pressed="${on}" class="rounded-2xl border-2 px-3 py-3 text-left transition active:scale-95 ${on ? (o.id === 'adult' ? 'border-rose-400 bg-rose-500/25' : 'border-sky-300 bg-sky-400/20') : 'border-white/10 bg-white/5 text-gray-300'}">
+              <span class="block text-2xl" aria-hidden="true">${o.emoji}</span>
+              <span class="block text-base font-black">${o.name}</span>
+              <span class="block text-xs opacity-75">${o.sub}</span>
+            </button>`;
+          })
+          .join('');
+      }
+
+      function showScreen(name) {
+        els.setup.classList.toggle('hidden', name !== 'setup');
+        els.setup.classList.toggle('flex', name === 'setup');
+        els.game.classList.toggle('hidden', name !== 'game');
+        els.game.classList.toggle('flex', name === 'game');
+        window.scrollTo(0, 0);
+      }
+
+      function nextQuestion() {
+        const list = DATA[setup.mode];
+        S.question = list[decks[setup.mode].draw()];
+        S.count += 1;
+        els.question.textContent = `${S.question}？`;
+        els.card.classList.toggle('adult', setup.mode === 'adult');
+        els.badge.textContent = `${setup.mode === 'adult' ? '🔞 18 禁' : '😇 一般'} · 第 ${S.count} 題`;
+        Party.replayAnimation(els.card, 'flip-in');
+        sound.ding();
+      }
+
+      async function point() {
+        if (S.busy) return;
+        S.busy = true;
+        sound.unlock();
+        keepScreenAwake();
+        await Party.countdown(3, '指！👉');
+        Party.drinkAlert(els.game);
+        await Party.sheet({
+          html: `
+            <div class="py-2 text-center">
+              <p class="text-6xl" aria-hidden="true">🍺</p>
+              <p class="mt-2 text-3xl font-black">被指最多的人喝！</p>
+              <p class="mt-2 text-gray-300">誰最可能${esc(S.question)}？</p>
+              <p class="mt-1 text-sm text-gray-400">平手的人一起喝 · 沒人被指到就出題的人喝</p>
+            </div>`,
+          actions: [{ label: '下一題 →', value: true, variant: 'primary' }],
+        });
+        S.busy = false;
+        nextQuestion();
+      }
+
+      els.modeOptions.addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-mode]');
+        if (!btn || btn.dataset.mode === setup.mode) return;
+        if (btn.dataset.mode === 'adult' && !(await Party.adultGate())) return;
+        setup.mode = btn.dataset.mode;
+        store.setJSON(SETUP_KEY, setup);
+        renderSetup();
+      });
+      els.startBtn.addEventListener('click', () => {
+        sound.unlock();
+        S.count = 0;
+        showScreen('game');
+        nextQuestion();
+      });
+      els.settingsBtn.addEventListener('click', () => {
+        if (!S.busy) showScreen('setup');
+      });
+      els.pointBtn.addEventListener('click', point);
+      els.skipBtn.addEventListener('click', () => {
+        if (S.busy) return;
+        S.count -= 1;
+        nextQuestion();
+      });
+
+      Party.mountIcons();
+      document.querySelectorAll('[data-sound-toggle]').forEach((b) => Party.bindSoundToggle(b));
+      renderSetup();
+      showScreen('setup');
+
+      window.__mostLikely = { get state() { return { ...S, mode: setup.mode }; } };
+    })();
+  </script>
+</body>
+</html>

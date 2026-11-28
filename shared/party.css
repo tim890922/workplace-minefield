@@ -104,6 +104,49 @@ textarea {
 }
 .flip-in { animation: flip-in 0.5s cubic-bezier(0.2, 0.8, 0.3, 1); }
 
+/* ---------- 新遊戲共用元件的主題色（各遊戲在 :root 覆寫） ---------- */
+:root {
+  --party-accent: #fbbf24;
+  --party-accent-ink: #111827;
+  --party-sheet-bg: #161b2b;
+}
+.party-btn-primary {
+  background: var(--party-accent);
+  color: var(--party-accent-ink);
+}
+.party-sheet-panel {
+  background: var(--party-sheet-bg);
+  padding-bottom: max(20px, env(safe-area-inset-bottom));
+}
+.party-accent-text { color: var(--party-accent); }
+
+/* 多點觸控、畫布：不要捲動、縮放、長按選單 */
+.no-touch-ui {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 倒數數字 */
+@keyframes count-pop {
+  0%   { transform: scale(2.2); opacity: 0; }
+  35%  { transform: scale(0.92); opacity: 1; }
+  60%  { transform: scale(1.05); }
+  100% { transform: scale(1); opacity: 1; }
+}
+.count-pop { animation: count-pop 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+
+/* 輕微晃動（數字輸入錯誤之類） */
+@keyframes nudge {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(7px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(3px); }
+}
+.nudge { animation: nudge 0.4s ease-in-out; }
+
 /* Lucide 載入失敗時改用 emoji 顯示 */
 .icon-fallback {
   display: inline-flex;
@@ -117,5 +160,5 @@ textarea {
 .icon-fallback.icon-sm { font-size: 1.6rem; }
 
 @media (prefers-reduced-motion: reduce) {
-  .float-y, .pop, .shake, .attention, .sheet-up, .flip-in { animation: none; }
+  .float-y, .pop, .shake, .attention, .sheet-up, .flip-in, .count-pop, .nudge { animation: none; }
 }
