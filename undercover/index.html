@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="description" content="誰是臥底：每人偷看自己的詞，臥底的詞不一樣；輪流描述、投票，抓錯或被抓到的人喝！" />
+  <title>誰是臥底</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%95%B5%EF%B8%8F%3C/text%3E%3C/svg%3E" />
+
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="../shared/party.css" />
+  <script src="../shared/party.js"></script>
+  <script src="data.js"></script>
+
+  <style>
+    :root {
+      --party-accent: #a5b4fc;
+      --party-accent-ink: #1e1b4b;
+      --party-sheet-bg: #151b33;
+    }
+    html, body { background-color: #0b1120; }
+    .bg-theme {
+      background:
+        radial-gradient(70% 45% at 50% 0%, rgba(99, 102, 241, 0.25), transparent 70%),
+        radial-gradient(60% 40% at 100% 100%, rgba(244, 63, 94, 0.12), transparent 70%),
+        #0b1120;
+    }
+    .seg-btn[aria-pressed="true"] { background: #a5b4fc; color: #1e1b4b; border-color: #a5b4fc; }
+  </style>
+</head>
+
+<body class="bg-theme text-gray-100 antialiased">
+
+  <section id="setup-screen" class="page-shell mx-auto flex w-full max-w-md flex-col gap-4">
+    <header class="flex items-center justify-between gap-3">
+      <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <h1 class="flex-1 text-[1.7rem] font-black tracking-wide text-indigo-200">🕵️ 誰是臥底</h1>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+    </header>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4 text-sm leading-relaxed text-gray-300">
+      <ol class="list-decimal space-y-1 pl-5">
+        <li>大家輪流<b class="text-indigo-200">偷看自己的詞</b>。平民的詞都一樣，<b class="text-rose-300">臥底的詞很像但不一樣</b>。</li>
+        <li>輪流用一句話描述自己的詞（不能直接說出來），然後投票選出可疑的人。</li>
+        <li>被投出去的人<b class="text-red-300">喝 1 口</b>；遊戲結束時，<b class="text-red-300">輸的陣營全部乾一杯</b>。</li>
+      </ol>
+    </div>
+
+    <div id="roster" class="rounded-2xl border border-white/10 bg-black/25 p-4"></div>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4">
+      <h2 class="text-base font-bold">臥底人數</h2>
+      <div id="spy-options" class="mt-2 grid grid-cols-4 gap-2"></div>
+      <p id="spy-hint" class="mt-1.5 text-xs text-gray-400"></p>
+      <label class="mt-4 flex items-center justify-between gap-3">
+        <span>
+          <span class="block text-base font-bold">加入白板</span>
+          <span class="block text-xs text-gray-400">有一個人沒有詞，要靠聽別人描述混過去（算臥底陣營）</span>
+        </span>
+        <input id="blank" type="checkbox" class="h-6 w-6 shrink-0 accent-indigo-400" />
+      </label>
+    </div>
+
+    <button id="start-btn" type="button" class="party-btn-primary mt-auto w-full rounded-2xl px-4 py-4 text-lg font-black shadow-lg shadow-black/40 transition-transform active:scale-95">🕵️ 發詞開始</button>
+    <p class="pb-1 text-center text-xs text-gray-500">飲酒過量，有害健康 · 喝酒不開車，開車不喝酒</p>
+  </section>
+
+  <section id="game-screen" data-shake class="page-shell mx-auto hidden w-full max-w-md flex-col gap-4">
+    <header class="flex items-center justify-between gap-2">
+      <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <div class="min-w-0 flex-1">
+        <h1 class="truncate text-xl font-black text-indigo-200">🕵️ 誰是臥底</h1>
+        <p id="badge" class="text-xs text-gray-400"></p>
+      </div>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+      <button id="settings-btn" type="button" aria-label="設定" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="settings" data-icon-class="h-5 w-5"></span>
+      </button>
+    </header>
+
+    <div id="stage" class="flex flex-1 flex-col justify-center gap-4"></div>
+  </section>
+
+  <script>
+    (() => {
+      'use strict';
+      const { store, shuffle, randomInt, sound, keepScreenAwake } = Party;
+      const esc = Party.escapeHTML;
+      const PAIRS = window.UNDERCOVER_DATA;
+      const SETUP_KEY = 'workplace-minefield:undercover:setup';
+
+      const $ = (id) => document.getElementById(id);
+      const els = {
+        setup: $('setup-screen'),
+        game: $('game-screen'),
+        spyOptions: $('spy-options'),
+        spyHint: $('spy-hint'),
+        blank: $('blank'),
+        startBtn: $('start-btn'),
+        settingsBtn: $('settings-btn'),
+        badge: $('badge'),
+        stage: $('stage'),
+      };
+
+      const saved = store.getJSON(SETUP_KEY, {});
+      const setup = { spies: [0, 1, 2, 3].includes(saved.spies) ? saved.spies : 0, blank: saved.blank === true };
+      const saveSetup = () => store.setJSON(SETUP_KEY, setup);
+      const roster = Party.roster({ container: $('roster'), min: 4, max: 12, title: '玩家', onChange: renderSetup });
+      const deck = Party.deck('undercover', PAIRS.length);
+
+      // stage：deal → describe → vote → end
+      const S = { players: [], round: 0, stage: 'deal', civWord: '', spyWord: '', start: 0, winner: null };
+
+      const autoSpies = (n) => (n <= 6 ? 1 : n <= 10 ? 2 : 3);
+      // 臥底陣營（臥底＋白板）一定要比平民少
+      const maxSpySide = (n) => Math.floor((n - 1) / 2);
+      // 決定臥底與白板人數；人數太少時不加白板
+      function plan(n) {
+        const max = maxSpySide(n);
+        let spies = Math.max(1, Math.min(setup.spies || autoSpies(n), max));
+        let blank = setup.blank && spies + 1 <= max;
+        if (setup.blank && !blank && spies > 1) {
+          spies -= 1;
+          blank = true;
+        }
+        return { spies, blank, civ: n - spies - (blank ? 1 : 0) };
+      }
+
+      function renderSetup() {
+        const n = roster.count;
+        els.spyOptions.innerHTML = [0, 1, 2, 3]
+          .map((k) => `<button type="button" data-spies="${k}" aria-pressed="${k === setup.spies}" class="seg-btn rounded-xl border border-white/15 bg-white/5 py-2.5 font-black transition active:scale-95">${k ? `${k} 人` : '自動'}</button>`)
+          .join('');
+        const p = plan(n);
+        els.spyHint.textContent = `${n} 人玩：${p.spies} 位臥底${p.blank ? ' ＋ 1 位白板' : ''}，${p.civ} 位平民${setup.blank && !p.blank ? '（人數太少，先不加白板）' : ''}`;
+        els.blank.checked = setup.blank;
+      }
+
+      function showScreen(name) {
+        els.setup.classList.toggle('hidden', name !== 'setup');
+        els.setup.classList.toggle('flex', name === 'setup');
+        els.game.classList.toggle('hidden', name !== 'game');
+        els.game.classList.toggle('flex', name === 'game');
+        window.scrollTo(0, 0);
+      }
+
+      const alive = () => S.players.filter((p) => p.alive);
+      const spySide = (p) => p.role === 'spy' || p.role === 'blank';
+      const ROLE_NAME = { civ: '平民', spy: '臥底', blank: '白板' };
+      const wordOf = (p) => (p.role === 'civ' ? S.civWord : p.role === 'spy' ? S.spyWord : '（沒有詞）');
+
+      function newGame() {
+        const names = roster.names;
+        const n = names.length;
+        const pair = PAIRS[deck.draw()];
+        const flip = randomInt(2) === 1;
+        S.civWord = flip ? pair[1] : pair[0];
+        S.spyWord = flip ? pair[0] : pair[1];
+        const roles = [];
+        const p = plan(n);
+        for (let i = 0; i < p.spies; i += 1) roles.push('spy');
+        if (p.blank) roles.push('blank');
+        while (roles.length < n) roles.push('civ');
+        const shuffled = shuffle(roles);
+        S.players = names.map((name, i) => ({ name, role: shuffled[i], alive: true, votes: 0 }));
+        S.round = 0;
+        S.winner = null;
+        S.stage = 'deal';
+        render();
+      }
+
+      function checkWinner() {
+        const a = alive();
+        const spyLeft = a.filter(spySide).length;
+        const civLeft = a.length - spyLeft;
+        if (spyLeft === 0) return 'civ';
+        if (spyLeft >= civLeft) return 'spy';
+        return null;
+      }
+
+      function render() {
+        const a = alive();
+        els.badge.textContent = `${S.players.length} 人 · 存活 ${a.length} 人${S.round ? ` · 第 ${S.round} 輪` : ''}`;
+
+        if (S.stage === 'deal') {
+          els.stage.innerHTML = `
+            <div class="text-center">
+              <p class="text-7xl" aria-hidden="true">🕵️</p>
+              <h2 class="mt-3 text-3xl font-black">發詞時間</h2>
+              <p class="mt-2 text-gray-300">手機從 <b class="text-indigo-200">${esc(S.players[0].name)}</b> 開始輪流傳，<br />每個人偷看自己的詞，<b>不要讓別人看到</b>。</p>
+            </div>
+            <button type="button" data-act="peek" class="party-btn-primary w-full rounded-2xl px-4 py-4 text-lg font-black shadow-lg transition active:scale-95">📱 開始輪流看詞</button>`;
+          return;
+        }
+
+        if (S.stage === 'describe') {
+          const order = [];
+          const list = S.players;
+          for (let k = 0; k < list.length; k += 1) {
+            const p = list[(S.start + k) % list.length];
+            if (p.alive) order.push(p);
+          }
+          els.stage.innerHTML = `
+            <div class="rounded-3xl border border-white/10 bg-black/30 p-5">
+              <p class="text-sm font-bold tracking-[0.3em] text-indigo-200/80">第 ${S.round} 輪 · 描述</p>
+              <h2 class="mt-1 text-2xl font-black">依序用一句話描述你的詞</h2>
+              <p class="mt-1 text-sm text-gray-400">不能直接說出詞、也不能說謊（白板可以亂掰）。</p>
+              <ol id="order" class="mt-3 flex flex-col gap-1.5">
+                ${order.map((p, i) => `<li class="flex items-center gap-3 rounded-xl bg-white/5 px-3 py-2"><span class="w-6 text-center font-black text-indigo-200">${i + 1}</span><span class="font-bold">${esc(p.name)}</span></li>`).join('')}
+              </ol>
+            </div>
+            <button type="button" data-act="vote" class="party-btn-primary w-full rounded-2xl px-4 py-4 text-lg font-black shadow-lg transition active:scale-95">🗳️ 描述完了，開始投票</button>`;
+          return;
+        }
+
+        if (S.stage === 'vote') {
+          els.stage.innerHTML = `
+            <div class="text-center">
+              <p class="text-sm font-bold tracking-[0.3em] text-indigo-200/80">第 ${S.round} 輪 · 投票</p>
+              <h2 class="mt-1 text-2xl font-black">大家一起指，票最多的人出局</h2>
+              <p class="mt-1 text-sm text-gray-400">平手的話，平手的人再各說一句，再投一次</p>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              ${S.players
+                .map((p, i) => (p.alive ? `<button type="button" data-out="${i}" class="rounded-2xl border-2 border-white/15 bg-white/5 px-3 py-4 text-lg font-black transition active:scale-95" style="border-left:6px solid ${Party.COLORS[i % Party.COLORS.length]}">${esc(p.name)}</button>` : ''))
+                .join('')}
+            </div>
+            <button type="button" data-act="back" class="w-full rounded-2xl border border-white/15 bg-white/5 px-4 py-3 font-bold text-gray-200 transition active:scale-95">← 再描述一輪</button>`;
+          return;
+        }
+
+        // end
+        const losers = S.players.filter((p) => (S.winner === 'civ' ? spySide(p) : !spySide(p)));
+        els.stage.innerHTML = `
+          <div class="text-center">
+            <p class="pop text-7xl" aria-hidden="true">${S.winner === 'civ' ? '🎉' : '🕵️'}</p>
+            <h2 id="winner" class="mt-2 text-3xl font-black ${S.winner === 'civ' ? 'text-emerald-300' : 'text-rose-300'}">${S.winner === 'civ' ? '平民獲勝！' : '臥底獲勝！'}</h2>
+            <p class="mt-1 text-gray-300">平民的詞：<b class="text-white">${esc(S.civWord)}</b> · 臥底的詞：<b class="text-rose-200">${esc(S.spyWord)}</b></p>
+          </div>
+          <div class="rounded-2xl border border-red-400/40 bg-red-500/15 p-4 text-center">
+            <p class="text-lg font-black">🍺 輸的陣營乾一杯</p>
+            <p class="mt-1 text-red-100">${losers.map((p) => esc(p.name)).join('、')}</p>
+          </div>
+          <ul class="flex flex-col gap-1.5">
+            ${S.players
+              .map(
+                (p) => `<li class="flex items-center justify-between rounded-xl px-3 py-2 ${spySide(p) ? 'bg-rose-500/15' : 'bg-white/5'}">
+                  <span class="font-bold ${p.alive ? '' : 'text-gray-400 line-through'}">${esc(p.name)}</span>
+                  <span class="text-sm"><b class="${spySide(p) ? 'text-rose-200' : 'text-indigo-200'}">${ROLE_NAME[p.role]}</b> · ${esc(wordOf(p))}</span>
+                </li>`
+              )
+              .join('')}
+          </ul>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" data-act="again" class="party-btn-primary rounded-2xl px-3 py-4 font-black shadow-lg transition active:scale-95">🔄 再來一局</button>
+            <button type="button" data-act="setup" class="rounded-2xl border border-white/15 bg-white/5 px-3 py-4 font-bold transition active:scale-95">回設定</button>
+          </div>`;
+      }
+
+      function nextRound() {
+        S.round += 1;
+        // 每輪從不同的人開始描述
+        const a = S.players.map((p, i) => (p.alive ? i : -1)).filter((i) => i >= 0);
+        S.start = S.round === 1 ? a[randomInt(a.length)] : (S.start + 1) % S.players.length;
+        S.stage = 'describe';
+        render();
+      }
+
+      async function eliminate(i) {
+        const p = S.players[i];
+        const sure = await Party.sheet({
+          html: `<div class="text-center"><p class="text-5xl" aria-hidden="true">🗳️</p><h2 class="mt-2 text-2xl font-black">確定投 ${esc(p.name)} 出局？</h2></div>`,
+          actions: [
+            { label: `投 ${esc(p.name)} 出局`, value: true, variant: 'danger' },
+            { label: '再想想', value: false, variant: 'secondary' },
+          ],
+          dismissible: true,
+        });
+        if (!sure) return;
+        p.alive = false;
+        const caught = spySide(p);
+        if (caught) sound.fanfare();
+        else sound.womp();
+        Party.drinkAlert(els.game);
+        await Party.sheet({
+          html: `
+            <div class="py-2 text-center">
+              <p class="text-6xl" aria-hidden="true">${caught ? '🎯' : '😱'}</p>
+              <p class="mt-2 text-sm tracking-[0.3em] text-gray-400">${esc(p.name)} 的身分是</p>
+              <p class="pop text-4xl font-black ${caught ? 'text-rose-300' : 'text-indigo-200'}">${ROLE_NAME[p.role]}</p>
+              <p class="mt-2 text-lg font-bold">${esc(p.name)} 出局，喝 1 口 🍺</p>
+              <p class="mt-1 text-sm text-gray-400">${caught ? '抓到了！' : '抓錯人了……臥底還在裡面'}</p>
+            </div>`,
+          actions: [{ label: '繼續 →', value: true, variant: 'primary' }],
+        });
+        S.winner = checkWinner();
+        if (S.winner) {
+          S.stage = 'end';
+          sound.fanfare();
+          render();
+          return;
+        }
+        nextRound();
+      }
+
+      async function act(name) {
+        sound.unlock();
+        keepScreenAwake();
+        if (name === 'peek') {
+          await Party.peek({
+            players: S.players.map((p) => p.name),
+            title: '看詞時間',
+            render: (i) => {
+              const p = S.players[i];
+              return p.role === 'blank'
+                ? '<p class="text-6xl">🤫</p><p class="mt-2 text-3xl font-black text-white">你是白板</p><p class="mt-1 text-sm text-gray-300">你沒有詞，聽大家描述，想辦法混過去</p>'
+                : `<p class="text-sm tracking-[0.3em] text-gray-300">你的詞</p><p class="mt-1 text-5xl font-black text-white">${esc(wordOf(p))}</p><p class="mt-2 text-sm text-gray-300">你不知道自己是不是臥底喔</p>`;
+            },
+          });
+          nextRound();
+        } else if (name === 'vote') {
+          S.stage = 'vote';
+          render();
+        } else if (name === 'back') {
+          S.stage = 'describe';
+          render();
+        } else if (name === 'again') {
+          newGame();
+        } else if (name === 'setup') {
+          renderSetup();
+          showScreen('setup');
+        }
+      }
+
+      els.stage.addEventListener('click', (e) => {
+        const out = e.target.closest('[data-out]');
+        if (out) {
+          eliminate(Number(out.dataset.out));
+          return;
+        }
+        const btn = e.target.closest('[data-act]');
+        if (btn) act(btn.dataset.act);
+      });
+      els.spyOptions.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-spies]');
+        if (!btn) return;
+        setup.spies = Number(btn.dataset.spies);
+        saveSetup();
+        renderSetup();
+      });
+      els.blank.addEventListener('change', () => {
+        setup.blank = els.blank.checked;
+        saveSetup();
+        renderSetup();
+      });
+      els.startBtn.addEventListener('click', () => {
+        sound.unlock();
+        showScreen('game');
+        newGame();
+      });
+      els.settingsBtn.addEventListener('click', () => {
+        renderSetup();
+        showScreen('setup');
+      });
+
+      Party.mountIcons();
+      document.querySelectorAll('[data-sound-toggle]').forEach((b) => Party.bindSoundToggle(b));
+      renderSetup();
+      showScreen('setup');
+
+      window.__undercover = { get state() { return S; } };
+    })();
+  </script>
+</body>
+</html>

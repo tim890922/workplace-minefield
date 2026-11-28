@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#1e0b3a" />
+  <meta name="description" content="頭頂猜詞：把手機舉在額頭，大家比手畫腳，往下翻答對、往上翻跳過，答太少就喝！" />
+  <title>頭頂猜詞</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A4%94%3C/text%3E%3C/svg%3E" />
+
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="../shared/party.css" />
+  <script src="../shared/party.js"></script>
+  <script src="data.js"></script>
+
+  <style>
+    :root {
+      --party-accent: #c4b5fd;
+      --party-accent-ink: #2e1065;
+      --party-sheet-bg: #24124a;
+    }
+    html, body { background-color: #1e0b3a; }
+    .bg-theme {
+      background:
+        radial-gradient(70% 45% at 50% 0%, rgba(167, 139, 250, 0.3), transparent 70%),
+        #1e0b3a;
+    }
+    .seg-btn[aria-pressed="true"] { background: #c4b5fd; color: #2e1065; border-color: #c4b5fd; }
+    #play { position: fixed; inset: 0; background: linear-gradient(160deg, #7c3aed, #4c1d95); }
+    #play.correct { background: linear-gradient(160deg, #22c55e, #15803d); }
+    #play.pass { background: linear-gradient(160deg, #f97316, #c2410c); }
+    #word { text-shadow: 0 4px 18px rgba(0, 0, 0, 0.35); }
+  </style>
+</head>
+
+<body class="bg-theme text-gray-100 antialiased">
+
+  <section id="setup-screen" class="page-shell mx-auto flex w-full max-w-md flex-col gap-4">
+    <header class="flex items-center justify-between gap-3">
+      <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <h1 class="flex-1 text-[1.7rem] font-black tracking-wide text-violet-200">🤔 頭頂猜詞</h1>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+    </header>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4 text-sm leading-relaxed text-gray-300">
+      <ul class="list-disc space-y-1 pl-5">
+        <li>猜的人把手機<b class="text-violet-200">橫著舉在額頭上</b>，螢幕朝外，自己看不到。</li>
+        <li>其他人比手畫腳或描述（不能說出詞）。</li>
+        <li>猜對就把手機<b class="text-emerald-300">往下翻</b>，想跳過就<b class="text-orange-300">往上翻</b>。也可以點螢幕右半邊（答對）／左半邊（跳過）。</li>
+        <li>時間到<b class="text-red-300">答對太少就喝！</b></li>
+      </ul>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4">
+      <h2 class="text-base font-bold">類別</h2>
+      <div id="cat-options" class="mt-2 grid grid-cols-3 gap-2"></div>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4">
+      <h2 class="text-base font-bold">每局時間</h2>
+      <div id="time-options" class="mt-2 grid grid-cols-3 gap-2"></div>
+      <h2 class="mt-4 text-base font-bold">答對少於幾題要喝？</h2>
+      <div id="goal-options" class="mt-2 grid grid-cols-3 gap-2"></div>
+      <label class="mt-4 flex items-center justify-between gap-3">
+        <span>
+          <span class="block text-base font-bold">用傾斜手機作答</span>
+          <span class="block text-xs text-gray-400">iPhone 會先詢問動作感應權限；關掉就只用點擊</span>
+        </span>
+        <input id="tilt" type="checkbox" class="h-6 w-6 shrink-0 accent-violet-400" />
+      </label>
+    </div>
+
+    <button id="start-btn" type="button" class="party-btn-primary mt-auto w-full rounded-2xl px-4 py-4 text-lg font-black shadow-lg shadow-black/40 transition-transform active:scale-95">🤔 開始</button>
+    <p class="pb-1 text-center text-xs text-gray-500">飲酒過量，有害健康 · 喝酒不開車，開車不喝酒</p>
+  </section>
+
+  <!-- 遊戲畫面：整個螢幕 -->
+  <section id="play" class="no-touch-ui hidden" data-shake>
+    <div class="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between px-5 text-white" style="padding-top: max(12px, env(safe-area-inset-top))">
+      <span id="timer" class="text-3xl font-black tabular-nums"></span>
+      <span id="score" class="text-xl font-black"></span>
+    </div>
+    <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center">
+      <p id="cat-label" class="text-sm font-bold tracking-[0.3em] text-white/70"></p>
+      <p id="word" class="text-[clamp(2.6rem,14vw,6rem)] font-black leading-tight text-white" aria-live="assertive"></p>
+      <p id="feedback" class="h-8 text-2xl font-black text-white"></p>
+      <p id="tilt-hint" class="text-xs text-white/70"></p>
+    </div>
+    <button id="pass-zone" type="button" aria-label="跳過" class="absolute inset-y-0 left-0 w-1/2">
+      <span class="pointer-events-none absolute bottom-6 left-5 rounded-full bg-black/25 px-3 py-1 text-sm font-black text-white/90">⏭ 跳過</span>
+    </button>
+    <button id="ok-zone" type="button" aria-label="答對" class="absolute inset-y-0 right-0 w-1/2">
+      <span class="pointer-events-none absolute bottom-6 right-5 rounded-full bg-black/25 px-3 py-1 text-sm font-black text-white/90">答對 ✅</span>
+    </button>
+    <button id="quit-btn" type="button" aria-label="結束這局" class="absolute right-3 top-14 z-10 rounded-xl bg-black/30 px-2.5 py-1.5 text-xs font-bold text-white/80">結束 ✕</button>
+  </section>
+
+  <script>
+    (() => {
+      'use strict';
+      const { store, sound, wait, vibrate, keepScreenAwake } = Party;
+      const esc = Party.escapeHTML;
+      const CATS = window.FOREHEAD_DATA;
+      const SETUP_KEY = 'workplace-minefield:forehead-guess:setup';
+      const TIMES = [60, 90, 120];
+      const GOALS = [3, 5, 8];
+
+      const $ = (id) => document.getElementById(id);
+      const els = {
+        setup: $('setup-screen'),
+        play: $('play'),
+        catOptions: $('cat-options'),
+        timeOptions: $('time-options'),
+        goalOptions: $('goal-options'),
+        tilt: $('tilt'),
+        startBtn: $('start-btn'),
+        timer: $('timer'),
+        score: $('score'),
+        catLabel: $('cat-label'),
+        word: $('word'),
+        feedback: $('feedback'),
+        tiltHint: $('tilt-hint'),
+        passZone: $('pass-zone'),
+        okZone: $('ok-zone'),
+        quitBtn: $('quit-btn'),
+      };
+
+      const saved = store.getJSON(SETUP_KEY, {});
+      const setup = {
+        cat: saved.cat === 'all' || CATS.some((c) => c.id === saved.cat) ? saved.cat : 'all',
+        time: TIMES.includes(saved.time) ? saved.time : 60,
+        goal: GOALS.includes(saved.goal) ? saved.goal : 5,
+        tilt: saved.tilt !== false,
+      };
+      const saveSetup = () => store.setJSON(SETUP_KEY, setup);
+      // 網址加 ?seconds=10 可以縮短時間（方便測試）
+      const urlSeconds = Number(new URLSearchParams(location.search).get('seconds'));
+
+      const allWords = CATS.flatMap((c) => c.words);
+      const decks = { all: Party.deck('forehead.all', allWords.length) };
+      CATS.forEach((c) => (decks[c.id] = Party.deck(`forehead.${c.id}`, c.words.length)));
+
+      // phase：idle → countdown → playing → done
+      // tiltActive：這一局有沒有用傾斜（設定開著、而且拿到權限）
+      const S = { phase: 'idle', word: '', results: [], endsAt: 0, armed: false, lastTilt: 'none', tiltSeen: false, tiltActive: false, busy: false };
+      let clock = null;
+
+      function renderSetup() {
+        els.catOptions.innerHTML = [{ id: 'all', name: '全部混合', emoji: '🎲' }, ...CATS]
+          .map((c) => `<button type="button" data-cat="${c.id}" aria-pressed="${c.id === setup.cat}" class="seg-btn rounded-xl border border-white/15 bg-white/5 px-1 py-2.5 text-sm font-black transition active:scale-95"><span class="block text-xl" aria-hidden="true">${c.emoji}</span>${c.name}</button>`)
+          .join('');
+        els.timeOptions.innerHTML = TIMES.map((t) => `<button type="button" data-time="${t}" aria-pressed="${t === setup.time}" class="seg-btn rounded-xl border border-white/15 bg-white/5 py-2.5 font-black transition active:scale-95">${t} 秒</button>`).join('');
+        els.goalOptions.innerHTML = GOALS.map((g) => `<button type="button" data-goal="${g}" aria-pressed="${g === setup.goal}" class="seg-btn rounded-xl border border-white/15 bg-white/5 py-2.5 font-black transition active:scale-95">${g} 題</button>`).join('');
+        els.tilt.checked = setup.tilt;
+      }
+
+      function drawWord() {
+        if (setup.cat === 'all') return allWords[decks.all.draw()];
+        const cat = CATS.find((c) => c.id === setup.cat);
+        return cat.words[decks[cat.id].draw()];
+      }
+
+      const catName = () => (setup.cat === 'all' ? '全部混合' : CATS.find((c) => c.id === setup.cat).name);
+      const correctCount = () => S.results.filter((r) => r.ok).length;
+
+      function showWord() {
+        S.word = drawWord();
+        els.word.textContent = S.word;
+        els.feedback.textContent = '';
+        els.play.classList.remove('correct', 'pass');
+        Party.replayAnimation(els.word, 'pop');
+      }
+
+      function renderHud() {
+        const left = Math.max(0, Math.ceil((S.endsAt - performance.now()) / 1000));
+        els.timer.textContent = S.phase === 'playing' ? `${left}` : '';
+        els.score.textContent = S.phase === 'playing' ? `✅ ${correctCount()}` : '';
+      }
+
+      async function answer(ok) {
+        if (S.phase !== 'playing' || S.busy) return;
+        S.busy = true;
+        S.results.push({ word: S.word, ok });
+        els.play.classList.add(ok ? 'correct' : 'pass');
+        els.feedback.textContent = ok ? '答對！' : '跳過';
+        if (ok) sound.coin();
+        else sound.womp();
+        vibrate(ok ? 60 : [30, 40, 30]);
+        renderHud();
+        await wait(650);
+        S.busy = false;
+        if (S.phase === 'playing') showWord();
+      }
+
+      /* ---------- 傾斜偵測 ---------- */
+      function screenAngle() {
+        const a = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : window.orientation || 0;
+        return ((a % 360) + 360) % 360;
+      }
+
+      // 回傳 neutral（直立）/ up（螢幕朝天花板）/ down（螢幕朝地板）/ between
+      function readTilt(beta, gamma) {
+        const a = screenAngle();
+        if (a === 90 || a === 270) {
+          if (gamma == null) return 'between';
+          if (Math.abs(gamma) > 65) return 'neutral';
+          if (Math.abs(gamma) < 50) return (a === 90 ? gamma < 0 : gamma > 0) ? 'up' : 'down';
+          return 'between';
+        }
+        if (beta == null) return 'between';
+        if (beta > 70 && beta < 110) return 'neutral';
+        if (beta <= 50 && beta > -30) return 'up';
+        if (beta >= 130 || beta <= -150) return 'down';
+        return 'between';
+      }
+
+      function onOrientation(e) {
+        if (!S.tiltActive) return;
+        S.tiltSeen = true;
+        const t = readTilt(e.beta, e.gamma);
+        S.lastTilt = t;
+        if (S.phase !== 'playing') return;
+        if (t === 'neutral') {
+          S.armed = true;
+          return;
+        }
+        if (!S.armed || S.busy) return;
+        if (t === 'down' || t === 'up') {
+          S.armed = false;
+          answer(t === 'down');
+        }
+      }
+      window.addEventListener('deviceorientation', onOrientation);
+
+      async function askTiltPermission() {
+        const D = window.DeviceOrientationEvent;
+        if (!D || typeof D.requestPermission !== 'function') return true;
+        try {
+          return (await D.requestPermission()) === 'granted';
+        } catch {
+          return false;
+        }
+      }
+
+      /* ---------- 流程 ---------- */
+      async function start() {
+        sound.unlock();
+        keepScreenAwake();
+        // 沒拿到權限只影響這一局，不改設定（之後允許了就能直接用）
+        S.tiltActive = setup.tilt && (await askTiltPermission());
+        if (setup.tilt && !S.tiltActive) {
+          await Party.sheet({
+            html: '<div class="text-center"><p class="text-5xl">📵</p><h2 class="mt-2 text-xl font-black">沒有拿到動作感應權限</h2><p class="mt-1 text-sm text-gray-300">這局改用點擊：右半邊答對、左半邊跳過。</p></div>',
+            actions: [{ label: '好', value: true, variant: 'primary' }],
+          });
+        }
+        S.phase = 'countdown';
+        S.results = [];
+        S.armed = false;
+        els.setup.classList.add('hidden');
+        els.setup.classList.remove('flex');
+        els.play.classList.remove('hidden', 'correct', 'pass');
+        els.catLabel.textContent = catName();
+        els.word.textContent = '舉到額頭！';
+        els.feedback.textContent = '';
+        els.tiltHint.textContent = S.tiltActive ? '往下翻＝答對 · 往上翻＝跳過 · 也可以點左右兩邊' : '點右半邊＝答對 · 點左半邊＝跳過';
+        renderHud();
+        await Party.countdown(3, '開始！');
+        S.phase = 'playing';
+        const seconds = urlSeconds >= 5 && urlSeconds <= 300 ? urlSeconds : setup.time;
+        S.endsAt = performance.now() + seconds * 1000;
+        showWord();
+        renderHud();
+        clearInterval(clock);
+        clock = setInterval(() => {
+          renderHud();
+          const left = S.endsAt - performance.now();
+          if (left <= 5000 && left > 0) sound.tick();
+          if (left <= 0) finish();
+        }, 1000);
+        // 1.5 秒內沒收到陀螺儀資料，就提醒改用點擊
+        setTimeout(() => {
+          if (S.phase === 'playing' && S.tiltActive && !S.tiltSeen) els.tiltHint.textContent = '偵測不到傾斜，請點右半邊（答對）／左半邊（跳過）';
+        }, 1500);
+      }
+
+      async function finish() {
+        if (S.phase !== 'playing') return;
+        clearInterval(clock);
+        S.phase = 'done';
+        renderHud();
+        const score = correctCount();
+        const fail = score < setup.goal;
+        if (fail) Party.drinkAlert(els.play);
+        else sound.fanfare();
+        els.word.textContent = '時間到！';
+        const list = S.results
+          .map((r) => `<li class="flex items-center justify-between rounded-lg px-3 py-1.5 ${r.ok ? 'bg-emerald-500/20' : 'bg-white/5 text-gray-400'}"><span>${esc(r.word)}</span><span>${r.ok ? '✅' : '⏭'}</span></li>`)
+          .join('');
+        const choice = await Party.sheet({
+          html: `
+            <div class="text-center">
+              <p class="text-6xl" aria-hidden="true">${fail ? '🍺' : '🎉'}</p>
+              <p class="mt-2 text-3xl font-black">答對 ${score} 題</p>
+              <p class="mt-1 text-lg font-bold ${fail ? 'text-red-300' : 'text-emerald-300'}">${fail ? `少於 ${setup.goal} 題，猜的人喝！` : '過關！猜的人可以指定一個人喝'}</p>
+            </div>
+            <ul class="mt-3 flex max-h-56 flex-col gap-1 overflow-y-auto text-sm">${list || '<li class="text-center text-gray-400">一題都沒有……</li>'}</ul>`,
+          actions: [
+            { label: '🔄 換人再玩一局', value: 'again', variant: 'primary' },
+            { label: '回設定', value: 'setup', variant: 'secondary' },
+          ],
+        });
+        if (choice === 'again') start();
+        else quit();
+      }
+
+      function quit() {
+        clearInterval(clock);
+        S.phase = 'idle';
+        els.play.classList.add('hidden');
+        els.setup.classList.remove('hidden');
+        els.setup.classList.add('flex');
+        renderSetup();
+      }
+
+      els.okZone.addEventListener('click', () => answer(true));
+      els.passZone.addEventListener('click', () => answer(false));
+      els.quitBtn.addEventListener('click', () => {
+        if (S.phase === 'playing') finish();
+        else if (S.phase !== 'countdown') quit();
+      });
+      els.catOptions.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-cat]');
+        if (!b) return;
+        setup.cat = b.dataset.cat;
+        saveSetup();
+        renderSetup();
+      });
+      els.timeOptions.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-time]');
+        if (!b) return;
+        setup.time = Number(b.dataset.time);
+        saveSetup();
+        renderSetup();
+      });
+      els.goalOptions.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-goal]');
+        if (!b) return;
+        setup.goal = Number(b.dataset.goal);
+        saveSetup();
+        renderSetup();
+      });
+      els.tilt.addEventListener('change', () => {
+        setup.tilt = els.tilt.checked;
+        saveSetup();
+      });
+      els.startBtn.addEventListener('click', start);
+
+      Party.mountIcons();
+      document.querySelectorAll('[data-sound-toggle]').forEach((b) => Party.bindSoundToggle(b));
+      renderSetup();
+
+      window.__forehead = { get state() { return { ...S, angle: screenAngle(), setup }; }, readTilt };
+    })();
+  </script>
+</body>
+</html>

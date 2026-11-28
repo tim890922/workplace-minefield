@@ -4,13 +4,27 @@
 
 👉 **線上玩：** https://tim890922.github.io/workplace-minefield/
 
-首頁可以選擇遊戲：
+首頁有 15 款遊戲，分成四區：
 
-| 遊戲 | 人數 | 一句話 |
-|---|---|---|
-| ⏰ [職災地雷區](https://tim890922.github.io/workplace-minefield/minefield/index.html) | 2 人以上 | 一排打卡鐘藏著 1 個主管陷阱，點到的人乾杯 |
-| 🎲 [喝酒大富翁](https://tim890922.github.io/workplace-minefield/monopoly/index.html) | 2–8 人 | 擲骰子繞一圈、買地蓋房，踩到別人的地就喝 |
-| 🎡 [真心話大冒險](https://tim890922.github.io/workplace-minefield/truth-or-dare/index.html) | 2–12 人 | 轉盤轉到誰就誰回答，不敢回答就喝 |
+| 區 | 遊戲 | 人數 | 一句話 |
+|---|---|---|---|
+| 🔥 暖場快玩 | ⏰ [職災地雷區](https://tim890922.github.io/workplace-minefield/minefield/index.html) | 2 人以上 | 一排打卡鐘藏著 1 個主管陷阱，點到的人乾杯 |
+| | 🔢 [終極密碼](https://tim890922.github.io/workplace-minefield/guess-number/index.html) | 2–12 人 | 輪流猜數字，範圍越縮越小，猜中密碼的人喝 |
+| | 👆 [手指輪盤](https://tim890922.github.io/workplace-minefield/finger-roulette/index.html) | 2–5 人 | 大家手指同時放上螢幕，隨機選中的人喝 |
+| | 💣 [傳炸彈](https://tim890922.github.io/workplace-minefield/hot-potato/index.html) | 3 人以上 | 答完題目把手機傳下去，爆炸時拿著的人喝 |
+| | ⚡ [快手搶按](https://tim890922.github.io/workplace-minefield/quick-tap/index.html) | 2–4 人 | 燈變綠就搶按，最慢或偷按的人喝 |
+| 💬 聊天題庫 | 🎡 [真心話大冒險](https://tim890922.github.io/workplace-minefield/truth-or-dare/index.html) | 2–12 人 | 轉盤轉到誰就誰回答，不敢回答就喝 |
+| | 👉 [誰最可能](https://tim890922.github.io/workplace-minefield/most-likely/index.html) | 3 人以上 | 3、2、1 同時指人，被指最多的人喝 |
+| | 🙋 [我從來沒有](https://tim890922.github.io/workplace-minefield/never-have-i-ever/index.html) | 2 人以上 | 「我從來沒有……」，做過的人喝 |
+| | 👑 [國王遊戲](https://tim890922.github.io/workplace-minefield/kings-game/index.html) | 3–12 人 | 偷看號碼，國王下令誰和誰喝交杯酒 |
+| 🕵️ 推理表演 | 🕵️ [誰是臥底](https://tim890922.github.io/workplace-minefield/undercover/index.html) | 4–12 人 | 偷看詞、輪流描述、投票抓臥底 |
+| | 🤔 [頭頂猜詞](https://tim890922.github.io/workplace-minefield/forehead-guess/index.html) | 3 人以上 | 手機舉額頭，往下翻答對、往上翻跳過 |
+| | 🎨 [你畫我猜](https://tim890922.github.io/workplace-minefield/draw-guess/index.html) | 2–12 人 | 一人畫大家猜，時間到沒人猜中畫的人喝 |
+| 🃏 牌桌桌遊 | 🎲 [喝酒大富翁](https://tim890922.github.io/workplace-minefield/monopoly/index.html) | 2–8 人 | 擲骰子繞一圈、買地蓋房，踩到別人的地就喝 |
+| | 🔼 [比大小](https://tim890922.github.io/workplace-minefield/high-low/index.html) | 2–12 人 | 猜下一張牌大或小，猜錯把累積的賭注喝完 |
+| | 🃏 [酒令卡牌](https://tim890922.github.io/workplace-minefield/drink-cards/index.html) | 2 人以上 | 抽牌照規則喝，第 4 張 K 喝光國王杯 |
+
+大部分新遊戲共用同一份玩家名單，在任一款輸入名字後，其他遊戲會沿用。
 
 ## ⏰ 職災地雷區
 
@@ -49,17 +63,35 @@
 
 題庫參考網路上常見的真心話大冒險題目整理並改寫成台灣用語，四個題池（一般／18 禁 × 真心話／大冒險）各 70 題，放在 [`truth-or-dare/questions.js`](truth-or-dare/questions.js)，想加題目直接編輯即可。同一場遊戲中題目會洗牌依序抽，不會馬上重複。
 
+## 其他 12 款玩法摘要
+
+- **🔢 終極密碼**：範圍 1–50／100／200／1000，猜到範圍外會被擋下；範圍只剩密碼本身時，下一位直接中獎。
+- **👆 手指輪盤**：手機平放，至少 2 根手指放好 2 秒後開始抽；模式有選 1／2／3 人或隨機分兩隊（輸的那隊喝）。iPhone 最多同時偵測 5 根手指。
+- **💣 傳炸彈**：引信長度隨機（短 10–25 秒／中 20–40 秒／長 30–60 秒），時間不顯示，滴答聲越來越快；80 道接龍題目，也可以關掉題目當單純的燙手山芋。
+- **⚡ 快手搶按**：2–4 人各一塊區域（上排會轉 180 度朝向對面的人），紅燈時按算偷按；可開「假動作」，黃燈或藍燈時按也算偷按。
+- **👉 誰最可能**／**🙋 我從來沒有**：題庫各分一般與 18 禁（一般 80 題、18 禁 60 題）；我從來沒有可開「沒人喝就念題的人喝」。
+- **👑 國王遊戲**：3–12 人，手機輪流傳、按住才看得到身分；指令卡（一般 60 道、18 禁 50 道）會自動帶入不重複的號碼，國王也可以自己出題，最後公布號碼對照。
+- **🕵️ 誰是臥底**：120 組相近詞；臥底人數可自動或手動，可加入白板（人數太少時會自動不加）；被投出去喝 1 口，輸的陣營乾一杯。
+- **🤔 頭頂猜詞**：8 類詞庫各 50 個詞；用陀螺儀判斷往下翻（答對）／往上翻（跳過），每次要回到直立才會再判斷；iPhone 會先詢問動作感應權限，沒有權限或沒有陀螺儀時，改點螢幕右半邊（答對）／左半邊（跳過）。
+- **🎨 你畫我猜**：200 個好畫的詞；畫的人先按住偷看題目，畫布有 5 種顏色、橡皮擦、粗細、復原、清除；猜中時畫的人和猜中的人各得 1 分。
+- **🔼 比大小**：同點算輸，畫面會顯示猜大／猜小的機率；連對 3 次以上可以收手把賭注傳給下一位。
+- **🃏 酒令卡牌**：13 條規則都可以自訂（存在這台手機），畫面會顯示拇指王、酒伴、問題大師、小規則等生效中的狀態。
+
 ## 檔案結構
 
 ```
-index.html                  首頁（遊戲選單）
-minefield/index.html        職災地雷區
-monopoly/index.html         喝酒大富翁
-truth-or-dare/index.html    真心話大冒險
-truth-or-dare/questions.js  真心話大冒險題庫
-shared/party.js             共用工具：亂數、localStorage、圖示、音效、震動、螢幕常亮
+index.html                  首頁（遊戲清單在檔案裡的 SECTIONS 陣列）
+shared/party.js             共用工具：亂數、localStorage、圖示、音效、震動、螢幕常亮，
+                            以及新遊戲用的底部卡片、喝酒特效、18 禁確認、牌組、
+                            共用玩家名單、輪流偷看、3-2-1 倒數
 shared/party.css            共用基底樣式與動畫
+<遊戲>/index.html           每款遊戲一個資料夾
+<遊戲>/data.js              題庫、詞庫（有的遊戲才有；真心話大冒險是 questions.js）
 ```
+
+遊戲資料夾：`minefield`、`monopoly`、`truth-or-dare`、`guess-number`、`finger-roulette`、`hot-potato`、`quick-tap`、`most-likely`、`never-have-i-ever`、`kings-game`、`undercover`、`forehead-guess`、`draw-guess`、`high-low`、`drink-cards`。
+
+所有題庫、詞庫都是依常見玩法自行整理、改寫成台灣用語，想加題目直接編輯對應的 `data.js` 即可。
 
 ## 技術
 

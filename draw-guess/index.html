@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#042f2e" />
+  <meta name="description" content="你畫我猜：一人在手機上畫，其他人猜，時間到沒人猜中，畫的人喝！" />
+  <title>你畫我猜</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%A8%3C/text%3E%3C/svg%3E" />
+
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="../shared/party.css" />
+  <script src="../shared/party.js"></script>
+  <script src="data.js"></script>
+
+  <style>
+    :root {
+      --party-accent: #5eead4;
+      --party-accent-ink: #042f2e;
+      --party-sheet-bg: #0b3533;
+    }
+    html, body { background-color: #042f2e; }
+    .bg-theme {
+      background:
+        radial-gradient(70% 45% at 50% 0%, rgba(45, 212, 191, 0.25), transparent 70%),
+        #042f2e;
+    }
+    .seg-btn[aria-pressed="true"] { background: #5eead4; color: #042f2e; border-color: #5eead4; }
+    #canvas-wrap { position: relative; background: #fffdf7; border-radius: 18px; overflow: hidden; box-shadow: inset 0 0 0 3px rgba(0,0,0,0.08), 0 14px 30px -12px rgba(0,0,0,0.8); }
+    #canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
+    .swatch[aria-pressed="true"] { outline: 3px solid #fff; outline-offset: 2px; transform: scale(1.1); }
+  </style>
+</head>
+
+<body class="bg-theme text-gray-100 antialiased">
+
+  <section id="setup-screen" class="page-shell mx-auto flex w-full max-w-md flex-col gap-4">
+    <header class="flex items-center justify-between gap-3">
+      <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <h1 class="flex-1 text-[1.7rem] font-black tracking-wide text-teal-200">🎨 你畫我猜</h1>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+    </header>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4 text-sm leading-relaxed text-gray-300">
+      <ul class="list-disc space-y-1 pl-5">
+        <li>輪到的人先<b class="text-teal-200">偷看題目</b>，然後在手機上畫給大家看（不能寫字）。</li>
+        <li>其他人大聲猜，猜中就按「猜中了」，畫的人和猜中的人各得 1 分。</li>
+        <li><b class="text-red-300">時間到沒人猜中，畫的人喝！</b></li>
+      </ul>
+    </div>
+
+    <div id="roster" class="rounded-2xl border border-white/10 bg-black/25 p-4"></div>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4">
+      <h2 class="text-base font-bold">每輪時間</h2>
+      <div id="time-options" class="mt-2 grid grid-cols-3 gap-2"></div>
+    </div>
+
+    <button id="start-btn" type="button" class="party-btn-primary mt-auto w-full rounded-2xl px-4 py-4 text-lg font-black shadow-lg shadow-black/40 transition-transform active:scale-95">🎨 開始</button>
+    <p class="pb-1 text-center text-xs text-gray-500">飲酒過量，有害健康 · 喝酒不開車，開車不喝酒</p>
+  </section>
+
+  <!-- 換人畫 -->
+  <section id="handoff-screen" class="page-shell mx-auto hidden w-full max-w-md flex-col gap-4">
+    <header class="flex items-center justify-between gap-2">
+      <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <h1 class="min-w-0 flex-1 truncate text-xl font-black text-teal-200">🎨 你畫我猜</h1>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+      <button id="settings-btn" type="button" aria-label="設定" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="settings" data-icon-class="h-5 w-5"></span>
+      </button>
+    </header>
+    <div class="flex flex-1 flex-col justify-center gap-4 text-center">
+      <p class="text-7xl" aria-hidden="true">🎨</p>
+      <p class="text-sm tracking-[0.3em] text-teal-200/80" id="round-label"></p>
+      <h2 class="text-3xl font-black">輪到 <span id="painter" class="text-teal-200"></span> 畫</h2>
+      <p class="text-gray-300">把手機交給他，其他人先不要看螢幕</p>
+      <button id="peek-btn" type="button" class="party-btn-primary w-full rounded-2xl px-4 py-4 text-lg font-black shadow-lg transition active:scale-95">👀 偷看題目</button>
+    </div>
+    <section class="rounded-2xl border border-white/10 bg-black/25 p-3" aria-label="計分板">
+      <h2 class="text-xs font-bold tracking-widest text-teal-200/70">計分板（⭐ 分數 · 🍺 喝）</h2>
+      <ul id="board" class="mt-2 grid grid-cols-2 gap-1.5 text-sm"></ul>
+    </section>
+  </section>
+
+  <!-- 畫圖 -->
+  <section id="draw-screen" class="app-shell mx-auto hidden w-full max-w-md flex-col gap-2" data-shake>
+    <div class="flex items-center gap-3">
+      <span id="timer" class="w-14 text-3xl font-black tabular-nums text-teal-200"></span>
+      <div class="h-3 flex-1 overflow-hidden rounded-full bg-white/10"><div id="timebar" class="h-full rounded-full bg-gradient-to-r from-teal-300 to-amber-300"></div></div>
+      <span id="draw-who" class="max-w-[30%] truncate text-sm font-bold text-gray-300"></span>
+    </div>
+    <div id="canvas-wrap" class="no-touch-ui min-h-0 flex-1"><canvas id="canvas" aria-label="畫布"></canvas></div>
+    <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
+      <div id="swatches" class="flex items-center gap-1.5"></div>
+      <div class="flex shrink-0 items-center gap-1">
+        <button id="size-btn" type="button" class="rounded-lg border border-white/15 bg-white/5 px-2 py-1.5 text-sm font-bold">細</button>
+        <button id="undo-btn" type="button" aria-label="復原" class="rounded-lg border border-white/15 bg-white/5 px-2 py-1.5 text-sm font-bold">↩</button>
+        <button id="clear-btn" type="button" aria-label="清除" class="rounded-lg border border-white/15 bg-white/5 px-2 py-1.5 text-sm font-bold">🗑</button>
+      </div>
+    </div>
+    <div class="grid grid-cols-3 gap-2">
+      <button id="giveup-btn" type="button" class="rounded-2xl border border-white/15 bg-white/5 px-2 py-3.5 font-bold text-gray-200 transition active:scale-95">🏳️ 放棄</button>
+      <button id="got-btn" type="button" class="party-btn-primary col-span-2 rounded-2xl px-3 py-3.5 text-lg font-black shadow-lg transition active:scale-95">🙌 有人猜中了！</button>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      'use strict';
+      const { store, sound, vibrate, keepScreenAwake } = Party;
+      const esc = Party.escapeHTML;
+      const WORDS = window.DRAW_DATA;
+      const SETUP_KEY = 'workplace-minefield:draw-guess:setup';
+      const TIMES = [60, 90, 120];
+      const COLORS = [
+        { c: '#111827', name: '黑' },
+        { c: '#dc2626', name: '紅' },
+        { c: '#2563eb', name: '藍' },
+        { c: '#16a34a', name: '綠' },
+        { c: '#f59e0b', name: '橘' },
+        { c: '#fffdf7', name: '橡皮擦' },
+      ];
+      const SIZES = { thin: { label: '細', w: 0.012 }, thick: { label: '粗', w: 0.032 } };
+
+      const $ = (id) => document.getElementById(id);
+      const els = {
+        setup: $('setup-screen'),
+        handoff: $('handoff-screen'),
+        draw: $('draw-screen'),
+        timeOptions: $('time-options'),
+        startBtn: $('start-btn'),
+        settingsBtn: $('settings-btn'),
+        roundLabel: $('round-label'),
+        painter: $('painter'),
+        peekBtn: $('peek-btn'),
+        board: $('board'),
+        timer: $('timer'),
+        timebar: $('timebar'),
+        drawWho: $('draw-who'),
+        wrap: $('canvas-wrap'),
+        canvas: $('canvas'),
+        swatches: $('swatches'),
+        sizeBtn: $('size-btn'),
+        undoBtn: $('undo-btn'),
+        clearBtn: $('clear-btn'),
+        giveupBtn: $('giveup-btn'),
+        gotBtn: $('got-btn'),
+      };
+
+      const saved = store.getJSON(SETUP_KEY, {});
+      const setup = { time: TIMES.includes(saved.time) ? saved.time : 60 };
+      const roster = Party.roster({ container: $('roster'), min: 2, max: 12, title: '輪流畫的順序' });
+      const deck = Party.deck('draw-guess', WORDS.length);
+      const urlSeconds = Number(new URLSearchParams(location.search).get('seconds'));
+
+      // stage：handoff → drawing
+      const S = { players: [], scores: [], drinks: [], turn: 0, word: '', stage: 'handoff', strokes: [], color: COLORS[0].c, size: 'thin', endsAt: 0, total: 0, busy: false };
+      let clock = null;
+      let current = null; // 正在畫的那一筆
+      let activePointer = null;
+
+      function screen(name) {
+        [['setup', els.setup], ['handoff', els.handoff], ['draw', els.draw]].forEach(([n, el]) => {
+          el.classList.toggle('hidden', n !== name);
+          el.classList.toggle('flex', n === name);
+        });
+        window.scrollTo(0, 0);
+      }
+
+      function renderSetup() {
+        els.timeOptions.innerHTML = TIMES.map((t) => `<button type="button" data-time="${t}" aria-pressed="${t === setup.time}" class="seg-btn rounded-xl border border-white/15 bg-white/5 py-2.5 font-black transition active:scale-95">${t} 秒</button>`).join('');
+      }
+
+      const painter = () => S.players[S.turn % S.players.length];
+      const painterIdx = () => S.turn % S.players.length;
+
+      function renderHandoff() {
+        els.roundLabel.textContent = `第 ${S.turn + 1} 輪`;
+        els.painter.textContent = painter();
+        els.board.innerHTML = S.players
+          .map((p, i) => `<li class="flex min-w-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 ${i === painterIdx() ? 'bg-teal-400/20 ring-1 ring-teal-300/60' : 'bg-white/5'}">
+              <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background:${Party.COLORS[i % Party.COLORS.length]}"></span>
+              <span class="min-w-0 flex-1 truncate font-bold">${esc(p)}</span>
+              <span class="shrink-0 tabular-nums text-xs text-gray-300">⭐${S.scores[i]} 🍺${S.drinks[i]}</span>
+            </li>`)
+          .join('');
+      }
+
+      function renderTools() {
+        els.swatches.innerHTML = COLORS.map(
+          (x) => `<button type="button" data-color="${x.c}" aria-label="${x.name}" aria-pressed="${x.c === S.color}" class="swatch h-7 w-7 rounded-full border-2 border-white/40 transition" style="background:${x.c}">${x.name === '橡皮擦' ? '<span class="text-sm">🧽</span>' : ''}</button>`
+        ).join('');
+        els.sizeBtn.textContent = SIZES[S.size].label;
+      }
+
+      /* ---------- 畫布 ---------- */
+      function resizeCanvas() {
+        const rect = els.wrap.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 3);
+        els.canvas.width = Math.round(rect.width * dpr);
+        els.canvas.height = Math.round(rect.height * dpr);
+        const ctx = els.canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        redraw();
+      }
+
+      function size() {
+        const r = els.wrap.getBoundingClientRect();
+        return { w: r.width, h: r.height };
+      }
+
+      function strokePath(ctx, st, w, h) {
+        const pts = st.points;
+        ctx.strokeStyle = st.color;
+        ctx.lineWidth = st.size * w;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0] * w, pts[0][1] * h);
+        if (pts.length === 1) ctx.lineTo(pts[0][0] * w + 0.1, pts[0][1] * h);
+        for (let i = 1; i < pts.length - 1; i += 1) {
+          const mx = ((pts[i][0] + pts[i + 1][0]) / 2) * w;
+          const my = ((pts[i][1] + pts[i + 1][1]) / 2) * h;
+          ctx.quadraticCurveTo(pts[i][0] * w, pts[i][1] * h, mx, my);
+        }
+        if (pts.length > 1) ctx.lineTo(pts[pts.length - 1][0] * w, pts[pts.length - 1][1] * h);
+        ctx.stroke();
+      }
+
+      function redraw() {
+        const ctx = els.canvas.getContext('2d');
+        const { w, h } = size();
+        ctx.clearRect(0, 0, w, h);
+        S.strokes.forEach((st) => strokePath(ctx, st, w, h));
+      }
+
+      function toPoint(e) {
+        const r = els.canvas.getBoundingClientRect();
+        return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+      }
+
+      els.canvas.addEventListener('pointerdown', (e) => {
+        if (S.stage !== 'drawing' || activePointer !== null) return;
+        e.preventDefault();
+        activePointer = e.pointerId;
+        els.canvas.setPointerCapture(e.pointerId);
+        current = { color: S.color, size: SIZES[S.size].w * (S.color === COLORS[COLORS.length - 1].c ? 2 : 1), points: [toPoint(e)] };
+        S.strokes.push(current);
+        redraw();
+      });
+      els.canvas.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== activePointer || !current) return;
+        const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+        events.forEach((ev) => current.points.push(toPoint(ev)));
+        // 只畫新增的那一段，比重畫整張快
+        const ctx = els.canvas.getContext('2d');
+        const { w, h } = size();
+        const pts = current.points;
+        const seg = { ...current, points: pts.slice(Math.max(0, pts.length - events.length - 1)) };
+        strokePath(ctx, seg, w, h);
+      });
+      const endStroke = (e) => {
+        if (e.pointerId !== activePointer) return;
+        activePointer = null;
+        current = null;
+        redraw();
+      };
+      els.canvas.addEventListener('pointerup', endStroke);
+      els.canvas.addEventListener('pointercancel', endStroke);
+      els.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      /* ---------- 流程 ---------- */
+      async function peekWord() {
+        sound.unlock();
+        keepScreenAwake();
+        S.word = WORDS[deck.draw()];
+        await Party.peek({
+          players: [painter()],
+          title: '題目',
+          hint: '按住看題目，記好了就放開。',
+          render: () => `<p class="text-sm tracking-[0.3em] text-gray-300">你要畫的是</p><p class="mt-1 text-5xl font-black text-white">${esc(S.word)}</p><p class="mt-2 text-sm text-gray-300">不能寫字、不能出聲提示喔</p>`,
+        });
+        startDrawing();
+      }
+
+      function startDrawing() {
+        S.stage = 'drawing';
+        S.strokes = [];
+        S.color = COLORS[0].c;
+        S.size = 'thin';
+        S.total = (urlSeconds >= 5 && urlSeconds <= 300 ? urlSeconds : setup.time) * 1000;
+        S.endsAt = performance.now() + S.total;
+        els.drawWho.textContent = `${painter()} 畫`;
+        renderTools();
+        screen('draw');
+        requestAnimationFrame(resizeCanvas);
+        tickClock();
+        clearInterval(clock);
+        clock = setInterval(tickClock, 250);
+      }
+
+      let lastSecond = -1;
+      function tickClock() {
+        const left = Math.max(0, S.endsAt - performance.now());
+        const sec = Math.ceil(left / 1000);
+        els.timer.textContent = sec;
+        els.timebar.style.width = `${(left / S.total) * 100}%`;
+        if (sec !== lastSecond && sec <= 10 && sec > 0) sound.tick();
+        lastSecond = sec;
+        if (left <= 0) fail('時間到！');
+      }
+
+      async function fail(title) {
+        if (S.stage !== 'drawing' || S.busy) return;
+        S.busy = true;
+        clearInterval(clock);
+        S.stage = 'result';
+        S.drinks[painterIdx()] += 1;
+        Party.drinkAlert(els.draw);
+        await Party.sheet({
+          html: `
+            <div class="py-2 text-center">
+              <p class="text-6xl" aria-hidden="true">🍺</p>
+              <p class="mt-2 text-3xl font-black">${title}</p>
+              <p class="mt-1 text-lg">答案是 <b class="text-teal-200">${esc(S.word)}</b></p>
+              <p class="mt-2 text-2xl font-black">${esc(painter())} 喝！</p>
+            </div>`,
+          actions: [{ label: '換下一位畫 →', value: true, variant: 'primary' }],
+        });
+        S.busy = false;
+        nextTurn();
+      }
+
+      async function gotIt() {
+        if (S.stage !== 'drawing' || S.busy) return;
+        S.busy = true;
+        const pi = painterIdx();
+        const guesser = await Party.sheet({
+          html: `<h2 class="text-2xl font-black">🙌 誰猜中了？</h2><p class="mt-1 text-sm text-gray-400">答案是「${esc(S.word)}」，確認一下有沒有猜對</p>`,
+          actions: [
+            ...S.players.map((p, i) => ({ label: esc(p), value: i, color: Party.COLORS[i % Party.COLORS.length] })).filter((a) => a.value !== pi),
+            { label: '← 還沒，繼續畫', value: 'back', variant: 'secondary', span: true },
+          ],
+          columns: 2,
+        });
+        if (guesser === 'back' || guesser == null) {
+          S.busy = false;
+          return;
+        }
+        clearInterval(clock);
+        S.stage = 'result';
+        S.scores[pi] += 1;
+        S.scores[guesser] += 1;
+        sound.fanfare();
+        vibrate([60, 40, 60]);
+        const used = Math.round((S.total - Math.max(0, S.endsAt - performance.now())) / 1000);
+        await Party.sheet({
+          html: `
+            <div class="py-2 text-center">
+              <p class="text-6xl" aria-hidden="true">🎉</p>
+              <p class="mt-2 text-lg">答案是 <b class="text-teal-200">${esc(S.word)}</b></p>
+              <p class="mt-1 text-2xl font-black">${esc(S.players[guesser])} 猜中了！</p>
+              <p class="mt-1 text-sm text-gray-400">用了 ${used} 秒 · ${esc(painter())} 和 ${esc(S.players[guesser])} 各得 1 分</p>
+            </div>`,
+          actions: [{ label: '換下一位畫 →', value: true, variant: 'primary' }],
+        });
+        S.busy = false;
+        nextTurn();
+      }
+
+      function nextTurn() {
+        S.turn += 1;
+        S.stage = 'handoff';
+        renderHandoff();
+        screen('handoff');
+      }
+
+      /* ---------- 事件 ---------- */
+      els.swatches.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-color]');
+        if (!b) return;
+        S.color = b.dataset.color;
+        renderTools();
+      });
+      els.sizeBtn.addEventListener('click', () => {
+        S.size = S.size === 'thin' ? 'thick' : 'thin';
+        renderTools();
+      });
+      els.undoBtn.addEventListener('click', () => {
+        S.strokes.pop();
+        redraw();
+      });
+      els.clearBtn.addEventListener('click', () => {
+        S.strokes = [];
+        redraw();
+      });
+      els.gotBtn.addEventListener('click', gotIt);
+      els.giveupBtn.addEventListener('click', () => fail('放棄了……'));
+      els.peekBtn.addEventListener('click', peekWord);
+      els.timeOptions.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-time]');
+        if (!b) return;
+        setup.time = Number(b.dataset.time);
+        store.setJSON(SETUP_KEY, setup);
+        renderSetup();
+      });
+      els.startBtn.addEventListener('click', () => {
+        sound.unlock();
+        S.players = roster.names;
+        S.scores = S.players.map(() => 0);
+        S.drinks = S.players.map(() => 0);
+        S.turn = 0;
+        S.stage = 'handoff';
+        renderHandoff();
+        screen('handoff');
+      });
+      els.settingsBtn.addEventListener('click', () => {
+        renderSetup();
+        screen('setup');
+      });
+      if ('ResizeObserver' in window) new ResizeObserver(() => resizeCanvas()).observe(els.wrap);
+
+      Party.mountIcons();
+      document.querySelectorAll('[data-sound-toggle]').forEach((b) => Party.bindSoundToggle(b));
+      renderSetup();
+      screen('setup');
+
+      window.__draw = { get state() { return { ...S, strokeCount: S.strokes.length, points: S.strokes.reduce((n, s) => n + s.points.length, 0) }; } };
+    })();
+  </script>
+</body>
+</html>
