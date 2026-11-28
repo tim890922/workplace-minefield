@@ -3,715 +3,168 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#111827" />
-  <meta name="description" content="同事聚會小酌用的單機派對遊戲：一排打卡鐘裡藏著 1 個主管陷阱，點到的人乾杯！" />
-  <title>職災地雷區</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%8F%B0%3C/text%3E%3C/svg%3E" />
+  <meta name="theme-color" content="#0b0f1a" />
+  <meta name="description" content="同事聚會小酌用的單機派對遊戲合輯：職災地雷區、喝酒大富翁、真心話大冒險，一台手機大家輪流玩。" />
+  <title>下班乾杯遊戲間</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8D%BB%3C/text%3E%3C/svg%3E" />
 
-  <!-- Tailwind CSS v3（Play CDN） -->
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
-  <!-- Lucide Icons（UMD 版，提供 window.lucide） -->
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="shared/party.css" />
+  <script src="shared/party.js"></script>
 
   <style>
     html,
     body {
-      background-color: #111827; /* 與 bg-gray-900 相同，CDN 還沒載入前也不會白屏 */
+      background-color: #0b0f1a;
     }
 
-    body {
-      font-family: ui-sans-serif, system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
-      -webkit-tap-highlight-color: transparent;
-      -webkit-user-select: none;
-      user-select: none;
-      touch-action: manipulation; /* 避免連點時觸發雙擊縮放 */
-      overscroll-behavior: none;
+    /* 背景霓虹光暈 */
+    .bg-glow {
+      background:
+        radial-gradient(60% 40% at 15% 0%, rgba(236, 72, 153, 0.22), transparent 70%),
+        radial-gradient(55% 35% at 100% 18%, rgba(56, 189, 248, 0.16), transparent 70%),
+        radial-gradient(70% 45% at 50% 105%, rgba(251, 191, 36, 0.14), transparent 70%),
+        #0b0f1a;
     }
 
-    /* 版面剛好吃滿一個螢幕高度；螢幕太矮時改為可捲動 */
-    .app-shell {
-      height: 100vh;
-      height: 100dvh;
-      min-height: 560px;
-      padding:
-        max(16px, env(safe-area-inset-top))
-        max(16px, env(safe-area-inset-right))
-        max(16px, env(safe-area-inset-bottom))
-        max(16px, env(safe-area-inset-left));
+    .neon-title {
+      text-shadow:
+        0 0 12px rgba(251, 191, 36, 0.55),
+        0 0 32px rgba(236, 72, 153, 0.35);
     }
 
-    /* ---------- 打卡鐘各狀態的陰影 ---------- */
-    .shadow-idle {
+    .game-card {
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.14),
-        inset 0 -3px 0 rgba(0, 0, 0, 0.25),
-        0 10px 20px -6px rgba(0, 0, 0, 0.6);
-    }
-    .shadow-safe {
-      box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.25),
-        0 0 24px rgba(16, 185, 129, 0.45);
-    }
-    .shadow-bomb {
-      box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.25),
-        0 0 36px rgba(239, 68, 68, 0.75);
+        inset 0 1px 0 rgba(255, 255, 255, 0.18),
+        0 18px 36px -14px rgba(0, 0, 0, 0.75);
     }
 
-    /* ---------- 動畫 ---------- */
-    /* 打卡鐘微浮動 */
-    @keyframes float-y {
-      0%, 100% { transform: translateY(0); }
-      50%      { transform: translateY(-5px); }
+    /* 卡片上的大 emoji 微微晃動 */
+    @keyframes bob {
+      0%, 100% { transform: translateY(0) rotate(-4deg); }
+      50%      { transform: translateY(-6px) rotate(4deg); }
     }
-    .float-y { animation: float-y 2.8s ease-in-out infinite; }
+    .bob { animation: bob 3.2s ease-in-out infinite; }
 
-    /* 翻開時彈一下 */
-    @keyframes pop {
-      0%   { transform: scale(0.88); }
-      55%  { transform: scale(1.07); }
-      100% { transform: scale(1); }
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(18px); }
+      to   { opacity: 1; transform: translateY(0); }
     }
-    .pop { animation: pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
-
-    /* 地雷按鈕警報閃爍 */
-    @keyframes alarm {
-      0%, 100% { transform: scale(1);    filter: brightness(1); }
-      50%      { transform: scale(1.04); filter: brightness(1.3); }
-    }
-    .alarm { animation: alarm 0.5s ease-in-out 6; }
-
-    /* 整個畫面震動 */
-    @keyframes shake {
-      0%, 100% { transform: translate(0, 0); }
-      15% { transform: translate(-8px, 2px); }
-      30% { transform: translate(7px, -3px); }
-      45% { transform: translate(-6px, 3px); }
-      60% { transform: translate(5px, -2px); }
-      75% { transform: translate(-3px, 1px); }
-      90% { transform: translate(2px, 0); }
-    }
-    .shake { animation: shake 0.55s ease-in-out; }
-
-    /* 全螢幕紅光 */
-    @keyframes flash {
-      0%   { opacity: 0; }
-      15%  { opacity: 0.55; }
-      35%  { opacity: 0.1; }
-      50%  { opacity: 0.45; }
-      100% { opacity: 0; }
-    }
-    .flash { animation: flash 0.9s ease-out; }
-
-    /* 遊戲結束時，重新開始按鈕發出光圈提醒 */
-    @keyframes attention {
-      0%   { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.65); }
-      100% { box-shadow: 0 0 0 14px rgba(251, 191, 36, 0); }
-    }
-    .attention { animation: attention 1.2s ease-out infinite; }
-
-    /* Lucide 載入失敗時改用 emoji 顯示 */
-    .icon-fallback {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      line-height: 1;
-      font-size: 1.1em;
-    }
-    .icon-fallback.icon-lg { font-size: 2.6rem; }
-    .icon-fallback.icon-md { font-size: 2.1rem; }
-    .icon-fallback.icon-sm { font-size: 1.6rem; }
+    .rise { animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
 
     @media (prefers-reduced-motion: reduce) {
-      .float-y, .pop, .alarm, .shake, .attention { animation: none; }
+      .bob, .rise { animation: none; }
     }
   </style>
 </head>
 
-<body class="bg-gray-900 text-gray-100 antialiased">
-  <div id="app" class="app-shell mx-auto flex w-full max-w-md flex-col gap-4">
+<body class="bg-glow text-gray-100 antialiased">
+  <div class="page-shell mx-auto flex w-full max-w-md flex-col gap-5">
 
-    <!-- 標題列 -->
-    <header class="flex items-start justify-between gap-3">
-      <div class="min-w-0">
-        <h1 class="flex items-center gap-2 text-[1.75rem] font-black leading-none tracking-wide">
-          <span data-icon="siren" data-icon-class="h-7 w-7 text-red-500"></span>
-          職災地雷區
+    <header class="flex items-start justify-between gap-3 pt-2">
+      <div>
+        <p class="text-sm font-bold tracking-[0.3em] text-pink-300/80">AFTER WORK PARTY</p>
+        <h1 class="neon-title mt-1 text-[2.1rem] font-black leading-tight tracking-wide text-amber-200">
+          下班乾杯遊戲間 🍻
         </h1>
-        <!-- 打卡鐘數量設定 -->
-        <div class="mt-2 flex items-center gap-2 text-sm text-gray-400">
-          <div class="flex shrink-0 items-center rounded-lg border border-gray-700 bg-gray-800" role="group" aria-label="打卡鐘數量">
-            <button
-              id="count-dec"
-              type="button"
-              aria-label="減少打卡鐘"
-              class="flex h-8 w-8 items-center justify-center rounded-l-lg text-gray-300 transition enabled:hover:text-white enabled:active:scale-90 disabled:opacity-30"
-            >
-              <span data-icon="minus" data-icon-class="h-4 w-4"></span>
-            </button>
-            <span id="count-value" class="w-7 text-center text-base font-black tabular-nums text-amber-300"></span>
-            <button
-              id="count-inc"
-              type="button"
-              aria-label="增加打卡鐘"
-              class="flex h-8 w-8 items-center justify-center rounded-r-lg text-gray-300 transition enabled:hover:text-white enabled:active:scale-90 disabled:opacity-30"
-            >
-              <span data-icon="plus" data-icon-class="h-4 w-4"></span>
-            </button>
-          </div>
-          <span>個打卡鐘，1 個是地雷</span>
-        </div>
+        <p class="mt-1.5 text-sm text-gray-400">手機放桌上，大家輪流點。選一個遊戲開喝！</p>
       </div>
       <button
         id="sound-toggle"
         type="button"
-        class="shrink-0 rounded-xl border border-gray-700 bg-gray-800 p-2.5 text-gray-300 transition hover:text-white active:scale-90"
+        class="mt-1 shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"
       ></button>
     </header>
 
-    <!-- 狀態列 -->
-    <section
-      id="status"
-      role="status"
-      aria-live="polite"
-      class="flex min-h-[4.5rem] items-center gap-3 rounded-2xl border px-4 py-3 transition-colors duration-300"
-    >
-      <div id="status-icon" class="flex shrink-0 items-center"></div>
-      <div class="min-w-0">
-        <p id="status-title" class="text-lg font-bold leading-snug"></p>
-        <p id="status-sub" class="mt-0.5 text-sm opacity-80"></p>
-      </div>
+    <main class="flex flex-col gap-4" aria-label="遊戲列表">
+
+      <!-- 職災地雷區 -->
+      <a
+        href="minefield/index.html"
+        class="game-card rise group relative flex items-center gap-4 overflow-hidden rounded-3xl border border-red-300/30 bg-gradient-to-br from-red-500 via-rose-600 to-orange-500 p-5 transition-transform active:scale-[0.97]"
+        style="animation-delay: 0.05s"
+      >
+        <div class="pointer-events-none absolute -right-6 -top-8 h-32 w-32 rounded-full bg-white/15 blur-2xl"></div>
+        <div class="bob flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-black/20 text-[2.6rem]" aria-hidden="true">⏰</div>
+        <div class="min-w-0 flex-1">
+          <h2 class="text-xl font-black text-white">職災地雷區</h2>
+          <p class="mt-0.5 text-sm leading-snug text-white/85">一排打卡鐘藏著 1 個主管陷阱，點到的人乾杯！</p>
+          <div class="mt-2 flex flex-wrap gap-1.5 text-xs font-bold">
+            <span class="rounded-full bg-black/25 px-2 py-0.5 text-white/90">👥 2 人以上</span>
+            <span class="rounded-full bg-black/25 px-2 py-0.5 text-white/90">⚡ 一局 1 分鐘</span>
+          </div>
+        </div>
+        <span data-icon="chevron-left" data-icon-class="h-6 w-6 rotate-180 text-white/70"></span>
+      </a>
+
+      <!-- 喝酒大富翁 -->
+      <a
+        href="monopoly/index.html"
+        class="game-card rise group relative flex items-center gap-4 overflow-hidden rounded-3xl border border-emerald-200/30 bg-gradient-to-br from-emerald-500 via-teal-600 to-cyan-700 p-5 transition-transform active:scale-[0.97]"
+        style="animation-delay: 0.13s"
+      >
+        <div class="pointer-events-none absolute -right-6 -top-8 h-32 w-32 rounded-full bg-white/15 blur-2xl"></div>
+        <div class="bob flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-black/20 text-[2.6rem]" aria-hidden="true" style="animation-delay: -1s">🎲</div>
+        <div class="min-w-0 flex-1">
+          <h2 class="flex items-center gap-2 text-xl font-black text-white">
+            喝酒大富翁
+            <span id="monopoly-resume" class="hidden rounded-full bg-amber-300 px-2 py-0.5 text-[11px] font-black text-gray-900">繼續上一局</span>
+          </h2>
+          <p class="mt-0.5 text-sm leading-snug text-white/85">擲骰子繞一圈，買地蓋房；踩到別人的地就喝！還有機會、命運卡。</p>
+          <div class="mt-2 flex flex-wrap gap-1.5 text-xs font-bold">
+            <span class="rounded-full bg-black/25 px-2 py-0.5 text-white/90">👥 2–8 人</span>
+            <span class="rounded-full bg-black/25 px-2 py-0.5 text-white/90">⏳ 20–40 分鐘</span>
+          </div>
+        </div>
+        <span data-icon="chevron-left" data-icon-class="h-6 w-6 rotate-180 text-white/70"></span>
+      </a>
+
+      <!-- 真心話大冒險 -->
+      <a
+        href="truth-or-dare/index.html"
+        class="game-card rise group relative flex items-center gap-4 overflow-hidden rounded-3xl border border-fuchsia-200/30 bg-gradient-to-br from-fuchsia-500 via-purple-600 to-indigo-700 p-5 transition-transform active:scale-[0.97]"
+        style="animation-delay: 0.21s"
+      >
+        <div class="pointer-events-none absolute -right-6 -top-8 h-32 w-32 rounded-full bg-white/15 blur-2xl"></div>
+        <div class="bob flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-black/20 text-[2.6rem]" aria-hidden="true" style="animation-delay: -2s">🎡</div>
+        <div class="min-w-0 flex-1">
+          <h2 class="text-xl font-black text-white">真心話大冒險</h2>
+          <p class="mt-0.5 text-sm leading-snug text-white/85">轉盤轉到誰就誰回答，不敢回答就喝！</p>
+          <div class="mt-2 flex flex-wrap gap-1.5 text-xs font-bold">
+            <span class="rounded-full bg-black/25 px-2 py-0.5 text-white/90">👥 2–12 人</span>
+            <span class="rounded-full bg-black/25 px-2 py-0.5 text-white/90">🔞 可選 18 禁</span>
+          </div>
+        </div>
+        <span data-icon="chevron-left" data-icon-class="h-6 w-6 rotate-180 text-white/70"></span>
+      </a>
+    </main>
+
+    <section class="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm leading-relaxed text-gray-300">
+      <h2 class="mb-1 flex items-center gap-1.5 font-bold text-gray-100">📱 怎麼玩</h2>
+      <ul class="list-disc space-y-0.5 pl-5">
+        <li>所有遊戲都只要<strong class="text-amber-200">一台手機</strong>，放在桌子中間輪流操作。</li>
+        <li>遊戲中螢幕會保持常亮；大富翁會自動存檔，不小心關掉也能接著玩。</li>
+        <li>喝不下可以改成喝水或做伏地挺身，開心最重要。</li>
+      </ul>
     </section>
 
-    <!-- 打卡鐘，由 JS 依數量產生並決定排版 -->
-    <main id="board" class="grid min-h-0 flex-1" aria-label="打卡鐘"></main>
-
-    <!-- 重新開始 -->
-    <footer class="flex flex-col gap-2">
-      <button
-        id="restart-btn"
-        type="button"
-        class="flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-400 px-4 py-4 text-lg font-black text-gray-900 shadow-lg shadow-black/40 transition-transform hover:bg-amber-300 active:scale-95"
-      >
-        <span data-icon="rotate-ccw" data-icon-class="h-5 w-5"></span>
-        再提一盤辭職信（重新開始）
-      </button>
-      <p class="text-center text-xs text-gray-500">飲酒過量，有害健康 · 喝酒不開車，開車不喝酒</p>
+    <footer class="mt-auto pb-2 text-center text-xs text-gray-500">
+      飲酒過量，有害健康 · 喝酒不開車，開車不喝酒 · 未滿 18 歲請勿飲酒
     </footer>
   </div>
-
-  <!-- 點到地雷時的全螢幕紅光 -->
-  <div id="flash" class="pointer-events-none fixed inset-0 bg-red-600 opacity-0" aria-hidden="true"></div>
 
   <script>
     (() => {
       'use strict';
+      Party.mountIcons();
+      Party.bindSoundToggle(document.getElementById('sound-toggle'));
 
-      /* =========================================================
-       * 設定
-       * ========================================================= */
-      const MIN_CLOCKS = 3;
-      const MAX_CLOCKS = 20;
-      const DEFAULT_CLOCKS = 8;
-      const SOUND_PREF_KEY = 'workplace-minefield:sound';
-      const COUNT_PREF_KEY = 'workplace-minefield:count';
-
-      const SAFE_LINES = [
-        '呼～安全下班！',
-        '準時打卡，主管沒發現！',
-        '逃過一劫，今天不用加班！',
-        '安全上壘，換下一位！',
-        '卡打完了，人先溜了！',
-      ];
-
-      /* =========================================================
-       * DOM
-       * ========================================================= */
-      const $ = (id) => document.getElementById(id);
-      const els = {
-        app: $('app'),
-        board: $('board'),
-        status: $('status'),
-        statusIcon: $('status-icon'),
-        statusTitle: $('status-title'),
-        statusSub: $('status-sub'),
-        restartBtn: $('restart-btn'),
-        soundBtn: $('sound-toggle'),
-        countDec: $('count-dec'),
-        countInc: $('count-inc'),
-        countValue: $('count-value'),
-        flash: $('flash'),
-      };
-
-      /* =========================================================
-       * 遊戲狀態
-       * ========================================================= */
-      const game = {
-        total: DEFAULT_CLOCKS, // 打卡鐘數量（初始化時從 localStorage 讀回）
-        density: 'lg',         // 依數量決定的按鈕尺寸等級
-        bombIndex: -1, // 地雷位置只存在記憶體，不寫進 DOM
-        picked: 0,     // 這一輪已經點了幾個
-        over: false,
-        buttons: [],
-      };
-
-      /* =========================================================
-       * 小工具
-       * ========================================================= */
-      // 0 ~ max-1 的均勻亂數（用拒絕取樣避免取餘數造成的偏差）
-      function randomInt(max) {
-        if (window.crypto && crypto.getRandomValues) {
-          const buf = new Uint32Array(1);
-          const limit = Math.floor(0x100000000 / max) * max;
-          do {
-            crypto.getRandomValues(buf);
-          } while (buf[0] >= limit);
-          return buf[0] % max;
-        }
-        return Math.floor(Math.random() * max);
+      // 大富翁有未完成的存檔時，提示可以繼續
+      const save = Party.store.getJSON('workplace-minefield:monopoly:save');
+      if (save && save.phase === 'playing') {
+        document.getElementById('monopoly-resume').classList.remove('hidden');
       }
-
-      // localStorage 包一層：無痕模式或被封鎖時不會報錯
-      const store = {
-        get(key) {
-          try {
-            return localStorage.getItem(key);
-          } catch {
-            return null;
-          }
-        },
-        set(key, value) {
-          try {
-            localStorage.setItem(key, value);
-          } catch {
-            /* 存不了就算了 */
-          }
-        },
-      };
-
-      const pickOne = (list) => list[randomInt(list.length)];
-
-      // 例如 n = 8 → 「1/8（12.5%）」
-      const formatOdds = (n) => `1/${n}（${Number((100 / n).toFixed(1))}%）`;
-
-      // 重播一次性的 CSS 動畫（shake、flash、pop…）
-      function replayAnimation(el, className) {
-        el.classList.remove(className);
-        void el.offsetWidth; // 強制 reflow，動畫才會重新開始
-        el.classList.add(className);
-        const onEnd = (event) => {
-          if (event.target !== el) return; // 忽略子元素冒泡上來的 animationend
-          el.classList.remove(className);
-          el.removeEventListener('animationend', onEnd);
-        };
-        el.addEventListener('animationend', onEnd);
-      }
-
-      /* =========================================================
-       * 圖示（Lucide；CDN 載不到時退回 emoji）
-       * ========================================================= */
-      const ICON_FALLBACK = {
-        'alarm-clock': '⏰',
-        coffee: '☕',
-        angry: '🤬',
-        bomb: '💣',
-        siren: '🚨',
-        'rotate-ccw': '🔄',
-        'volume-2': '🔊',
-        'volume-x': '🔇',
-        minus: '➖',
-        plus: '➕',
-      };
-
-      const toPascalCase = (name) => name.replace(/(^|-)(\w)/g, (_, __, ch) => ch.toUpperCase());
-
-      // fallbackSize：Lucide 不在時 emoji 的大小（icon-lg / icon-md / icon-sm）
-      function iconHTML(name, className = '', fallbackSize = '') {
-        const node = window.lucide && lucide.icons && lucide.icons[toPascalCase(name)];
-        if (!node) {
-          return `<span class="icon-fallback ${fallbackSize} ${className}" aria-hidden="true">${ICON_FALLBACK[name] || '•'}</span>`;
-        }
-        const svg = lucide.createElement(node);
-        svg.setAttribute('class', `lucide lucide-${name} ${className}`);
-        svg.setAttribute('aria-hidden', 'true');
-        return svg.outerHTML;
-      }
-
-      // 把 HTML 裡的 <span data-icon="..."> 佔位換成真正的圖示
-      function mountStaticIcons() {
-        document.querySelectorAll('[data-icon]').forEach((el) => {
-          el.outerHTML = iconHTML(el.dataset.icon, el.dataset.iconClass || '');
-        });
-      }
-
-      /* =========================================================
-       * 音效（Web Audio API 即時合成，不需要任何音檔）
-       * ========================================================= */
-      const sound = (() => {
-        let ctx = null;
-        let enabled = store.get(SOUND_PREF_KEY) !== 'off';
-
-        // 手機瀏覽器要求在使用者點擊時才能啟動 AudioContext
-        function getContext() {
-          const AudioCtx = window.AudioContext || window.webkitAudioContext;
-          if (!AudioCtx) return null;
-          if (!ctx) ctx = new AudioCtx();
-          if (ctx.state === 'suspended') ctx.resume();
-          return ctx;
-        }
-
-        /**
-         * 播放單一音。
-         * envelope = 'pluck'：瞬間起音後快速衰減（叮）
-         * envelope = 'beep' ：維持音量再收尾（嗶）
-         */
-        function tone(ac, { freq, type = 'sine', at = 0, duration = 0.2, volume = 0.2, envelope = 'pluck' }) {
-          const t0 = ac.currentTime + at;
-          const osc = ac.createOscillator();
-          const gain = ac.createGain();
-
-          osc.type = type;
-          osc.frequency.setValueAtTime(freq, t0);
-
-          gain.gain.setValueAtTime(0.0001, t0);
-          gain.gain.exponentialRampToValueAtTime(volume, t0 + 0.008);
-          if (envelope === 'beep') gain.gain.setValueAtTime(volume, t0 + duration - 0.03);
-          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
-
-          osc.connect(gain);
-          gain.connect(ac.destination);
-          osc.start(t0);
-          osc.stop(t0 + duration + 0.05);
-        }
-
-        function play(notes) {
-          if (!enabled) return;
-          const ac = getContext();
-          if (!ac) return;
-          notes.forEach((note) => tone(ac, note));
-        }
-
-        return {
-          unlock() {
-            if (enabled) getContext();
-          },
-
-          // 叮：高音正弦波 + 泛音，清脆短促
-          ding() {
-            play([
-              { freq: 1760, duration: 0.55, volume: 0.28 },
-              { freq: 2637, duration: 0.3, volume: 0.1 },
-              { freq: 3520, duration: 0.15, volume: 0.05 },
-            ]);
-          },
-
-          // 嗶嗶嗶：低音方波 + 微失諧鋸齒波，聽起來像警報
-          alarm() {
-            play(
-              [0, 0.26, 0.52].flatMap((at) => [
-                { freq: 240, type: 'square', at, duration: 0.2, volume: 0.22, envelope: 'beep' },
-                { freq: 254, type: 'sawtooth', at, duration: 0.2, volume: 0.12, envelope: 'beep' },
-              ])
-            );
-          },
-
-          get enabled() {
-            return enabled;
-          },
-          set enabled(on) {
-            enabled = on;
-            store.set(SOUND_PREF_KEY, on ? 'on' : 'off');
-          },
-        };
-      })();
-
-      /* =========================================================
-       * 震動 & 螢幕常亮
-       * ========================================================= */
-      function vibrate(pattern) {
-        try {
-          if (navigator.vibrate) navigator.vibrate(pattern);
-        } catch {
-          /* iOS Safari 不支援震動，忽略 */
-        }
-      }
-
-      // 手機平放在桌上玩，避免螢幕自動熄滅（支援 Screen Wake Lock 的瀏覽器才有效）
-      let wakeLock = null;
-      let wakeLockPending = false;
-      async function keepScreenAwake() {
-        if (!('wakeLock' in navigator) || wakeLock || wakeLockPending) return;
-        wakeLockPending = true;
-        try {
-          wakeLock = await navigator.wakeLock.request('screen');
-          wakeLock.addEventListener('release', () => {
-            wakeLock = null;
-          });
-        } catch {
-          /* 不支援或被拒絕就算了 */
-        } finally {
-          wakeLockPending = false;
-        }
-      }
-
-      /* =========================================================
-       * 畫面：狀態列
-       * ========================================================= */
-      const STATUS_BASE =
-        'flex min-h-[4.5rem] items-center gap-3 rounded-2xl border px-4 py-3 transition-colors duration-300';
-
-      const STATUS_TONES = {
-        idle:   { box: 'bg-gray-800/80 border-gray-700 text-gray-100',            icon: 'alarm-clock', iconClass: 'text-amber-300' },
-        safe:   { box: 'bg-emerald-950/60 border-emerald-500/60 text-emerald-50', icon: 'coffee',      iconClass: 'text-emerald-300' },
-        warn:   { box: 'bg-amber-950/60 border-amber-500/70 text-amber-50',       icon: 'bomb',        iconClass: 'text-amber-300' },
-        danger: { box: 'bg-red-950/70 border-red-500 text-red-50',                icon: 'siren',       iconClass: 'text-red-400' },
-      };
-
-      function setStatus(tone, title, sub) {
-        const t = STATUS_TONES[tone];
-        els.status.className = `${STATUS_BASE} ${t.box}`;
-        els.statusIcon.innerHTML = iconHTML(t.icon, `h-8 w-8 ${t.iconClass}`);
-        els.statusTitle.textContent = title;
-        els.statusSub.textContent = sub;
-      }
-
-      /* =========================================================
-       * 畫面：打卡鐘按鈕
-       * ========================================================= */
-      const CLOCK_BASE =
-        'relative flex flex-col items-center justify-center overflow-hidden border text-center ' +
-        'transition-transform duration-150 ease-out focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/70';
-
-      // 依打卡鐘數量切換尺寸：越多顆、按鈕越小，地雷文字也跟著縮短
-      const DENSITY = {
-        lg: {
-          gridGap: '0.75rem', box: 'gap-1.5 rounded-2xl p-2', stack: 'gap-1.5',
-          icon: 'h-12 w-12', fallback: 'icon-lg', label: 'text-sm', safeLabel: 'text-base',
-          bombLabel: 'text-sm', bombText: '主管叫你進辦公室！<br />乾杯！', badge: 'text-2xl',
-        },
-        md: {
-          gridGap: '0.625rem', box: 'gap-1 rounded-2xl p-1.5', stack: 'gap-1',
-          icon: 'h-10 w-10', fallback: 'icon-md', label: 'text-xs', safeLabel: 'text-sm',
-          bombLabel: 'text-xs', bombText: '進辦公室！<br />乾杯！', badge: 'text-xl',
-        },
-        sm: {
-          gridGap: '0.5rem', box: 'gap-0.5 rounded-xl p-1', stack: 'gap-0.5',
-          icon: 'h-8 w-8', fallback: 'icon-sm', label: 'text-[11px]', safeLabel: 'text-xs',
-          bombLabel: 'text-xs', bombText: '乾杯！', badge: 'text-base',
-        },
-      };
-
-      // 欄數：≤ 8 顆兩欄、≤ 12 顆三欄、其餘四欄
-      function layoutFor(total) {
-        const cols = total <= 8 ? 2 : total <= 12 ? 3 : 4;
-        const density = { 2: 'lg', 3: 'md', 4: 'sm' }[cols];
-        return { cols, rows: Math.ceil(total / cols), density };
-      }
-
-      const CLOCK_LOOKS = {
-        idle:
-          'cursor-pointer bg-gradient-to-b from-gray-600 to-gray-700 border-gray-500/60 text-gray-100 shadow-idle ' +
-          'enabled:hover:scale-[1.04] enabled:active:scale-95',
-        safe: 'pop bg-gradient-to-b from-emerald-500 to-emerald-700 border-emerald-300/70 text-white shadow-safe',
-        bomb: 'alarm z-10 bg-gradient-to-b from-red-500 to-red-700 border-red-300 text-white shadow-bomb',
-        dead: 'cursor-not-allowed bg-gradient-to-b from-gray-700 to-gray-800 border-gray-700 text-gray-400 opacity-40 grayscale',
-      };
-
-      function clockInnerHTML(look, index) {
-        const d = DENSITY[game.density];
-        switch (look) {
-          case 'idle':
-            // 每顆的浮動節奏錯開，看起來比較自然
-            return `
-              <span class="float-y flex flex-col items-center ${d.stack}" style="animation-delay:${(-index * 0.35).toFixed(2)}s">
-                ${iconHTML('alarm-clock', `${d.icon} text-amber-300 drop-shadow-[0_2px_8px_rgba(251,191,36,0.35)]`, d.fallback)}
-                <span class="pl-[0.35em] ${d.label} font-bold tracking-[0.35em] text-gray-300">打卡</span>
-              </span>`;
-          case 'safe':
-            return `
-              ${iconHTML('coffee', d.icon, d.fallback)}
-              <span class="${d.safeLabel} font-black tracking-wider">安全下班</span>`;
-          case 'bomb':
-            return `
-              <span class="absolute right-1.5 top-1 ${d.badge}" aria-hidden="true">💥</span>
-              ${iconHTML('angry', d.icon, d.fallback)}
-              <span class="${d.bombLabel} font-black leading-tight">${d.bombText}</span>`;
-          case 'dead':
-          default:
-            return `
-              ${iconHTML('alarm-clock', d.icon, d.fallback)}
-              <span class="pl-[0.35em] ${d.label} font-bold tracking-[0.35em]">打卡</span>`;
-        }
-      }
-
-      const CLOCK_LABELS = {
-        idle: (n) => `打卡鐘 ${n}`,
-        safe: (n) => `打卡鐘 ${n}：安全下班`,
-        bomb: (n) => `打卡鐘 ${n}：主管叫你進辦公室，乾杯！`,
-        dead: (n) => `打卡鐘 ${n}：本輪已結束`,
-      };
-
-      function paintClock(index, look) {
-        const btn = game.buttons[index];
-        btn.dataset.state = look;
-        btn.className = `${CLOCK_BASE} ${DENSITY[game.density].box} ${CLOCK_LOOKS[look]}`;
-        btn.innerHTML = clockInnerHTML(look, index);
-        btn.disabled = look !== 'idle';
-        btn.setAttribute('aria-label', CLOCK_LABELS[look](index + 1));
-      }
-
-      /**
-       * 依目前數量重建棋盤。
-       * 格線用「兩倍欄數、每顆跨兩格」，最後一排不滿時往右偏移半格的倍數就能置中。
-       */
-      function buildBoard() {
-        const { cols, rows, density } = layoutFor(game.total);
-        game.density = density;
-
-        els.board.style.gridTemplateColumns = `repeat(${cols * 2}, minmax(0, 1fr))`;
-        els.board.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
-        els.board.style.gap = DENSITY[density].gridGap;
-
-        const lastRowFirst = (rows - 1) * cols;
-        const lastRowMissing = cols - (game.total - lastRowFirst); // 最後一排少了幾顆
-
-        game.buttons = Array.from({ length: game.total }, (_, index) => {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.style.gridColumn =
-            index === lastRowFirst && lastRowMissing > 0 ? `${lastRowMissing + 1} / span 2` : 'span 2';
-          btn.addEventListener('click', () => handlePick(index));
-          return btn;
-        });
-        els.board.replaceChildren(...game.buttons);
-      }
-
-      /* =========================================================
-       * 畫面：數量設定
-       * ========================================================= */
-      function renderCountControls() {
-        const locked = game.picked > 0 && !game.over; // 回合進行中鎖住，避免誤觸洗掉進度
-        els.countValue.textContent = game.total;
-        els.countDec.disabled = locked || game.total <= MIN_CLOCKS;
-        els.countInc.disabled = locked || game.total >= MAX_CLOCKS;
-      }
-
-      function loadClockCount() {
-        const saved = Number.parseInt(store.get(COUNT_PREF_KEY), 10);
-        return saved >= MIN_CLOCKS && saved <= MAX_CLOCKS ? saved : DEFAULT_CLOCKS;
-      }
-
-      function setClockCount(total) {
-        const next = Math.min(MAX_CLOCKS, Math.max(MIN_CLOCKS, total));
-        if (next === game.total) return;
-        game.total = next;
-        store.set(COUNT_PREF_KEY, String(next));
-        buildBoard();
-        newGame({ animate: true });
-      }
-
-      /* =========================================================
-       * 畫面：音效開關
-       * ========================================================= */
-      function renderSoundToggle() {
-        const on = sound.enabled;
-        els.soundBtn.innerHTML = iconHTML(on ? 'volume-2' : 'volume-x', 'h-5 w-5');
-        els.soundBtn.setAttribute('aria-pressed', String(on));
-        els.soundBtn.setAttribute('aria-label', on ? '關閉音效' : '開啟音效');
-        els.soundBtn.title = on ? '音效：開' : '音效：關';
-      }
-
-      /* =========================================================
-       * 遊戲流程
-       * ========================================================= */
-      function newGame({ animate = false } = {}) {
-        game.bombIndex = randomInt(game.total);
-        game.picked = 0;
-        game.over = false;
-
-        game.buttons.forEach((btn, index) => {
-          paintClock(index, 'idle');
-          if (animate) replayAnimation(btn, 'pop');
-        });
-
-        setStatus('idle', '請選擇一個打卡鐘...', `輪流點一個，中獎機率 ${formatOdds(game.total)}`);
-        els.restartBtn.classList.remove('attention');
-        renderCountControls();
-      }
-
-      function handlePick(index) {
-        const btn = game.buttons[index];
-        if (game.over || btn.dataset.state !== 'idle') return;
-
-        sound.unlock();
-        keepScreenAwake();
-        game.picked += 1;
-
-        if (index === game.bombIndex) {
-          revealBomb(index);
-        } else {
-          revealSafe(index);
-        }
-        renderCountControls();
-      }
-
-      function revealSafe(index) {
-        paintClock(index, 'safe');
-        sound.ding();
-
-        const remaining = game.total - game.picked;
-        if (remaining === 1) {
-          setStatus('warn', '只剩最後一個打卡鐘了……', '下一位中獎機率 100%，認命乾杯吧 🍺');
-        } else {
-          setStatus('safe', pickOne(SAFE_LINES), `還剩 ${remaining} 個 · 下一位中獎機率 ${formatOdds(remaining)}`);
-        }
-      }
-
-      function revealBomb(index) {
-        game.over = true;
-
-        paintClock(index, 'bomb');
-        // 其餘還沒點的打卡鐘全部失效
-        game.buttons.forEach((btn, i) => {
-          if (btn.dataset.state === 'idle') paintClock(i, 'dead');
-        });
-
-        sound.alarm();
-        vibrate([400, 120, 400, 120, 700]);
-        replayAnimation(els.app, 'shake');
-        replayAnimation(els.flash, 'flash');
-
-        setStatus('danger', '抓到了！今晚留下來加班（罰酒）！', `第 ${game.picked} 位打卡的同事中獎，乾杯！🍻`);
-        els.restartBtn.classList.add('attention');
-      }
-
-      /* =========================================================
-       * 事件綁定 & 初始化
-       * ========================================================= */
-      els.restartBtn.addEventListener('click', () => {
-        sound.unlock();
-        newGame({ animate: true });
-      });
-
-      els.soundBtn.addEventListener('click', () => {
-        sound.enabled = !sound.enabled;
-        renderSoundToggle();
-        if (sound.enabled) sound.ding(); // 打開時試聽一下
-      });
-
-      els.countDec.addEventListener('click', () => setClockCount(game.total - 1));
-      els.countInc.addEventListener('click', () => setClockCount(game.total + 1));
-
-      // 切回前景時，重新要求螢幕常亮（切到背景時系統會自動釋放）
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && game.picked > 0) keepScreenAwake();
-      });
-
-      game.total = loadClockCount();
-      mountStaticIcons();
-      renderSoundToggle();
-      buildBoard();
-      newGame();
     })();
   </script>
 </body>

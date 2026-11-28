@@ -1,0 +1,121 @@
+/* 派對遊戲共用基底樣式 */
+
+html,
+body {
+  background-color: #111827; /* 與 bg-gray-900 相同，CDN 還沒載入前也不會白屏 */
+}
+
+body {
+  font-family: ui-sans-serif, system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation; /* 避免連點時觸發雙擊縮放 */
+  overscroll-behavior: none;
+}
+
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* 版面剛好吃滿一個螢幕高度；螢幕太矮時改為可捲動 */
+.app-shell {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 560px;
+  padding:
+    max(16px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+}
+
+/* 內容比螢幕長時可捲動的版本（首頁、設定頁） */
+.page-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding:
+    max(16px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+}
+
+/* ---------- 通用動畫 ---------- */
+@keyframes float-y {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-5px); }
+}
+.float-y { animation: float-y 2.8s ease-in-out infinite; }
+
+@keyframes pop {
+  0%   { transform: scale(0.88); }
+  55%  { transform: scale(1.07); }
+  100% { transform: scale(1); }
+}
+.pop { animation: pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+@keyframes shake {
+  0%, 100% { transform: translate(0, 0); }
+  15% { transform: translate(-8px, 2px); }
+  30% { transform: translate(7px, -3px); }
+  45% { transform: translate(-6px, 3px); }
+  60% { transform: translate(5px, -2px); }
+  75% { transform: translate(-3px, 1px); }
+  90% { transform: translate(2px, 0); }
+}
+.shake { animation: shake 0.55s ease-in-out; }
+
+@keyframes flash {
+  0%   { opacity: 0; }
+  15%  { opacity: 0.55; }
+  35%  { opacity: 0.1; }
+  50%  { opacity: 0.45; }
+  100% { opacity: 0; }
+}
+.flash { animation: flash 0.9s ease-out; }
+
+@keyframes attention {
+  0%   { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.65); }
+  100% { box-shadow: 0 0 0 14px rgba(251, 191, 36, 0); }
+}
+.attention { animation: attention 1.2s ease-out infinite; }
+
+/* 底部彈出卡片 */
+@keyframes sheet-up {
+  from { transform: translateY(100%); opacity: 0.4; }
+  to   { transform: translateY(0); opacity: 1; }
+}
+.sheet-up { animation: sheet-up 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.1); }
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.fade-in { animation: fade-in 0.2s ease-out; }
+
+/* 卡片翻面 */
+@keyframes flip-in {
+  0%   { transform: perspective(800px) rotateY(90deg) scale(0.9); opacity: 0; }
+  60%  { transform: perspective(800px) rotateY(-8deg) scale(1.02); opacity: 1; }
+  100% { transform: perspective(800px) rotateY(0) scale(1); }
+}
+.flip-in { animation: flip-in 0.5s cubic-bezier(0.2, 0.8, 0.3, 1); }
+
+/* Lucide 載入失敗時改用 emoji 顯示 */
+.icon-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  font-size: 1.1em;
+}
+.icon-fallback.icon-lg { font-size: 2.6rem; }
+.icon-fallback.icon-md { font-size: 2.1rem; }
+.icon-fallback.icon-sm { font-size: 1.6rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .float-y, .pop, .shake, .attention, .sheet-up, .flip-in { animation: none; }
+}

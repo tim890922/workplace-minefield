@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1a0b2e" />
+  <meta name="description" content="真心話大冒險：轉盤轉到誰就誰回答，題庫分一般與 18 禁，不敢回答就喝！一台手機大家輪流玩。" />
+  <title>真心話大冒險</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%A1%3C/text%3E%3C/svg%3E" />
+
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="../shared/party.css" />
+  <script src="../shared/party.js"></script>
+  <script src="questions.js"></script>
+
+  <style>
+    html,
+    body {
+      background-color: #1a0b2e;
+    }
+
+    .bg-stage {
+      background:
+        radial-gradient(70% 45% at 50% 0%, rgba(217, 70, 239, 0.28), transparent 70%),
+        radial-gradient(60% 40% at 0% 100%, rgba(99, 102, 241, 0.18), transparent 70%),
+        radial-gradient(60% 40% at 100% 90%, rgba(236, 72, 153, 0.14), transparent 70%),
+        #1a0b2e;
+    }
+
+    .seg-btn[aria-pressed="true"] { background: #f0abfc; color: #2e1065; border-color: #f0abfc; }
+
+    /* 轉盤 */
+    .wheel-wrap { position: relative; width: min(100%, 360px); aspect-ratio: 1 / 1; margin: 0 auto; }
+    .wheel-wrap canvas { width: 100%; height: 100%; display: block; }
+    .wheel-pointer {
+      position: absolute;
+      top: -6px;
+      left: 50%;
+      width: 34px;
+      height: 42px;
+      transform: translateX(-50%);
+      filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.6));
+      z-index: 2;
+    }
+    .wheel-hub {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 26%;
+      aspect-ratio: 1 / 1;
+      transform: translate(-50%, -50%);
+      border-radius: 999px;
+      background: radial-gradient(circle at 35% 30%, #fde68a, #f59e0b 55%, #b45309);
+      border: 4px solid #fff7ed;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55), inset 0 -4px 0 rgba(0, 0, 0, 0.2);
+      color: #451a03;
+      font-weight: 900;
+      z-index: 2;
+      transition: transform 0.15s;
+    }
+    .wheel-hub:active:not(:disabled) { transform: translate(-50%, -50%) scale(0.92); }
+    .wheel-hub:disabled { filter: grayscale(0.3) brightness(0.9); }
+
+    /* 題目卡 */
+    .card-truth { background: linear-gradient(150deg, #38bdf8, #2563eb 55%, #1e3a8a); }
+    .card-dare  { background: linear-gradient(150deg, #fb7185, #e11d48 55%, #881337); }
+
+    @keyframes glow-pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(240, 171, 252, 0.6); }
+      50%      { box-shadow: 0 0 0 12px rgba(240, 171, 252, 0); }
+    }
+    .glow-pulse { animation: glow-pulse 1.4s ease-out infinite; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .glow-pulse { animation: none; }
+    }
+  </style>
+</head>
+
+<body class="bg-stage text-gray-100 antialiased">
+
+  <!-- ===================== 設定頁 ===================== -->
+  <section id="setup-screen" class="page-shell mx-auto flex w-full max-w-md flex-col gap-4">
+    <header class="flex items-center justify-between gap-3">
+      <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <h1 class="flex-1 text-[1.7rem] font-black tracking-wide text-fuchsia-200">🎡 真心話大冒險</h1>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+    </header>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-bold">玩家 <span id="player-count" class="text-sm font-normal text-gray-400"></span></h2>
+        <button id="add-player" type="button" class="flex items-center gap-1 rounded-xl border border-fuchsia-300/40 bg-fuchsia-400/15 px-3 py-1.5 text-sm font-bold text-fuchsia-100 transition enabled:active:scale-95 disabled:opacity-30">
+          <span data-icon="user-plus" data-icon-class="h-4 w-4"></span> 新增
+        </button>
+      </div>
+      <div id="name-list" class="mt-3 grid grid-cols-2 gap-2"></div>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4">
+      <h2 class="text-base font-bold">題庫</h2>
+      <div class="mt-2 grid grid-cols-2 gap-2" id="mode-options">
+        <button type="button" data-mode="normal" class="mode-btn rounded-2xl border-2 px-3 py-3 text-left transition active:scale-95">
+          <span class="block text-2xl" aria-hidden="true">😇</span>
+          <span class="block text-base font-black">一般</span>
+          <span class="block text-xs opacity-75">同事聚會也能玩</span>
+        </button>
+        <button type="button" data-mode="adult" class="mode-btn rounded-2xl border-2 px-3 py-3 text-left transition active:scale-95">
+          <span class="block text-2xl" aria-hidden="true">🔞</span>
+          <span class="block text-base font-black">18 禁</span>
+          <span class="block text-xs opacity-75">曖昧、感情、肢體接觸</span>
+        </button>
+      </div>
+
+      <h2 class="mt-4 text-base font-bold">不回答要喝多少？</h2>
+      <div id="penalty-options" class="mt-2 grid grid-cols-3 gap-2"></div>
+
+      <label class="mt-4 flex items-center justify-between gap-3">
+        <span>
+          <span class="block text-base font-bold">不連續抽到同一人</span>
+          <span class="block text-xs text-gray-400">轉盤不會連續兩次停在同一個人</span>
+        </span>
+        <input id="no-repeat" type="checkbox" class="h-6 w-6 shrink-0 accent-fuchsia-400" />
+      </label>
+    </div>
+
+    <button id="start-btn" type="button" class="mt-auto flex w-full items-center justify-center gap-2 rounded-2xl bg-fuchsia-300 px-4 py-4 text-lg font-black text-purple-950 shadow-lg shadow-black/40 transition-transform active:scale-95">
+      🎡 開始轉！
+    </button>
+    <p class="pb-1 text-center text-xs text-gray-500">任何題目都可以選擇喝酒跳過 · 飲酒過量，有害健康</p>
+  </section>
+
+  <!-- ===================== 遊戲頁 ===================== -->
+  <section id="game-screen" class="page-shell mx-auto hidden w-full max-w-md flex-col gap-3">
+    <header class="flex items-center justify-between gap-2">
+      <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <div class="min-w-0 flex-1">
+        <h1 class="truncate text-xl font-black tracking-wide text-fuchsia-200">🎡 真心話大冒險</h1>
+        <p id="mode-badge" class="text-xs text-gray-400"></p>
+      </div>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+      <button id="settings-btn" type="button" aria-label="設定" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="settings" data-icon-class="h-5 w-5"></span>
+      </button>
+    </header>
+
+    <p id="status" class="rounded-2xl border border-white/10 bg-black/25 px-4 py-2.5 text-center text-base font-bold" role="status" aria-live="polite"></p>
+
+    <div class="wheel-wrap" id="wheel-wrap">
+      <svg class="wheel-pointer" viewBox="0 0 34 42" aria-hidden="true">
+        <path d="M17 41 L2 6 Q17 -4 32 6 Z" fill="#fde68a" stroke="#fff7ed" stroke-width="2.5" stroke-linejoin="round" />
+        <circle cx="17" cy="11" r="4" fill="#b45309" />
+      </svg>
+      <canvas id="wheel" aria-label="轉盤"></canvas>
+      <button id="hub-btn" type="button" class="wheel-hub text-[clamp(18px,6vw,26px)]">轉！</button>
+    </div>
+
+    <button id="spin-btn" type="button" class="glow-pulse flex w-full items-center justify-center gap-2 rounded-2xl bg-fuchsia-300 px-4 py-4 text-lg font-black text-purple-950 shadow-lg shadow-black/40 transition enabled:active:scale-95 disabled:opacity-40">
+      🎡 轉轉盤
+    </button>
+
+    <section class="rounded-2xl border border-white/10 bg-black/25 p-3" aria-label="戰績">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xs font-bold tracking-widest text-fuchsia-200/70">戰績（🎯 被抽中 · ✅ 完成 · 🍺 喝）</h2>
+      </div>
+      <ul id="stats" class="mt-2 grid grid-cols-2 gap-1.5 text-sm"></ul>
+    </section>
+  </section>
+
+  <!-- 底部彈出卡片 -->
+  <div id="sheet-root" class="fixed inset-0 z-40 hidden" role="dialog" aria-modal="true">
+    <div id="sheet-backdrop" class="fade-in absolute inset-0 bg-black/65"></div>
+    <div id="sheet-panel" class="absolute inset-x-0 bottom-0 mx-auto max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border-t border-white/10 bg-[#1f1235] px-5 pt-5 shadow-2xl" style="padding-bottom: max(20px, env(safe-area-inset-bottom))"></div>
+  </div>
+
+  <div id="flash" class="pointer-events-none fixed inset-0 z-50 bg-red-600 opacity-0" aria-hidden="true"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const { store, randomInt, pickOne, shuffle, replayAnimation, wait, sound, vibrate, keepScreenAwake } = Party;
+      const esc = Party.escapeHTML;
+      const Q = window.TOD_QUESTIONS;
+
+      /* =========================================================
+       * 設定
+       * ========================================================= */
+      const SETUP_KEY = 'workplace-minefield:tod:setup';
+      const DECK_KEY = 'workplace-minefield:tod:decks';
+      const MIN_PLAYERS = 2;
+      const MAX_PLAYERS = 12;
+      const PENALTIES = [
+        { id: 'sip', label: '一口' },
+        { id: 'half', label: '半杯' },
+        { id: 'cup', label: '一杯' },
+      ];
+      const SLICE_COLORS = ['#d946ef', '#8b5cf6', '#ec4899', '#6366f1', '#f43f5e', '#a855f7', '#0ea5e9', '#f97316', '#14b8a6', '#eab308', '#22c55e', '#e11d48'];
+      const SPIN_MS = 4300;
+
+      /* =========================================================
+       * DOM
+       * ========================================================= */
+      const $ = (id) => document.getElementById(id);
+      const els = {
+        setup: $('setup-screen'),
+        game: $('game-screen'),
+        playerCount: $('player-count'),
+        addPlayer: $('add-player'),
+        nameList: $('name-list'),
+        modeOptions: $('mode-options'),
+        penaltyOptions: $('penalty-options'),
+        noRepeat: $('no-repeat'),
+        startBtn: $('start-btn'),
+        modeBadge: $('mode-badge'),
+        settingsBtn: $('settings-btn'),
+        status: $('status'),
+        wheelWrap: $('wheel-wrap'),
+        canvas: $('wheel'),
+        hubBtn: $('hub-btn'),
+        spinBtn: $('spin-btn'),
+        stats: $('stats'),
+        sheetRoot: $('sheet-root'),
+        sheetBackdrop: $('sheet-backdrop'),
+        sheetPanel: $('sheet-panel'),
+        flash: $('flash'),
+      };
+
+      /* =========================================================
+       * 狀態
+       * ========================================================= */
+      const setup = loadSetup();
+      let players = [];       // [{ name, color, picked, done, drank }]
+      let rotation = 0;       // 轉盤目前角度（弧度）
+      let spinning = false;
+      let lastPicked = -1;
+      let highlight = -1;     // 停下來後要發光的那一格
+      let decks = loadDecks();
+
+      function loadSetup() {
+        const saved = store.getJSON(SETUP_KEY, {});
+        const names = Array.isArray(saved.names) ? saved.names.filter((n) => typeof n === 'string').slice(0, MAX_PLAYERS) : [];
+        while (names.length < 4) names.push('');
+        return {
+          names,
+          mode: saved.mode === 'adult' ? 'adult' : 'normal',
+          penalty: PENALTIES.some((p) => p.id === saved.penalty) ? saved.penalty : 'cup',
+          noRepeat: saved.noRepeat !== false,
+        };
+      }
+      const saveSetup = () => store.setJSON(SETUP_KEY, setup);
+
+      // 每個題池洗牌後依序抽，抽完再重洗；記在 localStorage，重新整理也不會馬上重複
+      function loadDecks() {
+        const saved = store.getJSON(DECK_KEY, {});
+        const out = {};
+        ['normal', 'adult'].forEach((mode) => {
+          ['truth', 'dare'].forEach((kind) => {
+            const key = `${mode}.${kind}`;
+            const size = Q[mode][kind].length;
+            const list = Array.isArray(saved[key]) ? saved[key].filter((i) => Number.isInteger(i) && i >= 0 && i < size) : [];
+            out[key] = list;
+          });
+        });
+        return out;
+      }
+
+      function drawQuestion(kind) {
+        const key = `${setup.mode}.${kind}`;
+        const pool = Q[setup.mode][kind];
+        if (!decks[key].length) decks[key] = shuffle(pool.map((_, i) => i));
+        const idx = decks[key].shift();
+        store.setJSON(DECK_KEY, decks);
+        return pool[idx];
+      }
+
+      const penaltyLabel = () => PENALTIES.find((p) => p.id === setup.penalty).label;
+
+      /* =========================================================
+       * 底部彈出卡片
+       * ========================================================= */
+      const ACTION_STYLES = {
+        primary: 'bg-fuchsia-300 text-purple-950',
+        danger: 'bg-red-500 text-white',
+        good: 'bg-emerald-500 text-white',
+        truth: 'bg-sky-500 text-white',
+        dare: 'bg-rose-500 text-white',
+        secondary: 'border border-white/15 bg-white/5 text-gray-100',
+      };
+      let sheetResolve = null;
+
+      function showSheet({ html, actions, columns = 1, dismissible = false }) {
+        const buttons = actions
+          .map(
+            (a, i) => `<button type="button" data-action="${i}" ${a.disabled ? 'disabled' : ''}
+              class="${a.span ? 'col-span-full' : ''} w-full rounded-2xl px-4 py-3.5 text-base font-black shadow-lg shadow-black/30 transition enabled:active:scale-95 disabled:opacity-35 ${ACTION_STYLES[a.variant || 'secondary']}">${a.label}</button>`
+          )
+          .join('');
+        els.sheetPanel.innerHTML = `${html}<div class="mt-5 grid gap-2.5 ${columns === 2 ? 'grid-cols-2' : 'grid-cols-1'}">${buttons}</div>`;
+        els.sheetRoot.classList.remove('hidden');
+        replayAnimation(els.sheetPanel, 'sheet-up');
+
+        return new Promise((resolve) => {
+          sheetResolve = resolve;
+          const close = (value) => {
+            if (sheetResolve !== resolve) return;
+            sheetResolve = null;
+            els.sheetRoot.classList.add('hidden');
+            els.sheetPanel.innerHTML = '';
+            resolve(value);
+          };
+          els.sheetPanel.querySelectorAll('[data-action]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              sound.unlock();
+              close(actions[Number(btn.dataset.action)].value);
+            });
+          });
+          els.sheetBackdrop.onclick = dismissible ? () => close(null) : null;
+        });
+      }
+
+      /* =========================================================
+       * 轉盤
+       * ========================================================= */
+      let wheelSize = 0;
+
+      function resizeWheel() {
+        const rect = els.canvas.getBoundingClientRect();
+        if (!rect.width) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 3);
+        wheelSize = rect.width;
+        els.canvas.width = Math.round(rect.width * dpr);
+        els.canvas.height = Math.round(rect.width * dpr);
+        const ctx = els.canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawWheel();
+      }
+
+      // 指針在正上方；第 i 格（從 rotation 起算順時針）目前在指針下方的編號
+      function indexAtPointer(rot) {
+        const n = players.length;
+        const seg = (Math.PI * 2) / n;
+        const a = (((-rot) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        return Math.floor(a / seg) % n;
+      }
+
+      function drawWheel() {
+        if (!wheelSize || !players.length) return;
+        const ctx = els.canvas.getContext('2d');
+        const n = players.length;
+        const seg = (Math.PI * 2) / n;
+        const c = wheelSize / 2;
+        const outer = c - 4;
+        const r = outer - wheelSize * 0.045; // 扇形半徑（外圈留給燈泡）
+
+        ctx.clearRect(0, 0, wheelSize, wheelSize);
+
+        // 外圈
+        const rim = ctx.createRadialGradient(c, c, r, c, c, outer);
+        rim.addColorStop(0, '#78350f');
+        rim.addColorStop(0.5, '#f59e0b');
+        rim.addColorStop(1, '#78350f');
+        ctx.beginPath();
+        ctx.arc(c, c, outer, 0, Math.PI * 2);
+        ctx.fillStyle = rim;
+        ctx.fill();
+
+        // 扇形
+        for (let i = 0; i < n; i += 1) {
+          const start = rotation + i * seg - Math.PI / 2;
+          ctx.beginPath();
+          ctx.moveTo(c, c);
+          ctx.arc(c, c, r, start, start + seg);
+          ctx.closePath();
+          const color = players[i].color;
+          const grad = ctx.createRadialGradient(c, c, r * 0.2, c, c, r);
+          grad.addColorStop(0, shade(color, 0.25));
+          grad.addColorStop(1, color);
+          ctx.fillStyle = grad;
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+          ctx.stroke();
+
+          if (i === highlight) {
+            ctx.save();
+            ctx.fillStyle = 'rgba(255,255,255,0.28)';
+            ctx.fill();
+            ctx.lineWidth = 5;
+            ctx.strokeStyle = '#fef9c3';
+            ctx.shadowColor = '#fde68a';
+            ctx.shadowBlur = 18;
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // 名字：沿著半徑排，靠外圈
+          ctx.save();
+          ctx.translate(c, c);
+          ctx.rotate(start + seg / 2);
+          const fontSize = Math.max(11, Math.min(wheelSize * 0.062, (r * seg) * 0.42, 22));
+          ctx.font = `900 ${fontSize}px ui-sans-serif, system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif`;
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#fff';
+          ctx.shadowColor = 'rgba(0,0,0,0.55)';
+          ctx.shadowBlur = 4;
+          const label = players[i].name.length > 6 ? `${players[i].name.slice(0, 5)}…` : players[i].name;
+          ctx.fillText(label, r - wheelSize * 0.04, 0);
+          ctx.restore();
+        }
+
+        // 外圈燈泡
+        const bulbs = Math.max(16, n * 2);
+        for (let k = 0; k < bulbs; k += 1) {
+          const a = (k / bulbs) * Math.PI * 2;
+          const br = (outer + r) / 2;
+          ctx.beginPath();
+          ctx.arc(c + Math.cos(a) * br, c + Math.sin(a) * br, wheelSize * 0.011, 0, Math.PI * 2);
+          ctx.fillStyle = k % 2 === (spinning ? Math.floor(performance.now() / 120) % 2 : 0) ? '#fffbeb' : '#fcd34d';
+          ctx.fill();
+        }
+      }
+
+      // 把 #rrggbb 調亮（amount 0~1）
+      function shade(hex, amount) {
+        const num = parseInt(hex.slice(1), 16);
+        const mix = (v) => Math.round(v + (255 - v) * amount);
+        const r = mix(num >> 16);
+        const g = mix((num >> 8) & 0xff);
+        const b = mix(num & 0xff);
+        return `rgb(${r},${g},${b})`;
+      }
+
+      function chooseTarget() {
+        const all = players.map((_, i) => i);
+        const pool = setup.noRepeat && players.length > 1 ? all.filter((i) => i !== lastPicked) : all;
+        return pickOne(pool);
+      }
+
+      function spinTo(target) {
+        const n = players.length;
+        const seg = (Math.PI * 2) / n;
+        const jitter = (Math.random() - 0.5) * seg * 0.7; // 不要每次都停在正中間
+        const wanted = -(target * seg + seg / 2 + jitter); // 停下來時的角度（mod 2π）
+        const TAU = Math.PI * 2;
+        const delta = ((((wanted - rotation) % TAU) + TAU) % TAU) + TAU * (5 + randomInt(3));
+        const from = rotation;
+        const t0 = performance.now();
+        let lastIndex = indexAtPointer(rotation);
+
+        return new Promise((resolve) => {
+          function frame(now) {
+            const t = Math.min(1, (now - t0) / SPIN_MS);
+            const eased = 1 - Math.pow(1 - t, 4); // easeOutQuart
+            rotation = from + delta * eased;
+            const idx = indexAtPointer(rotation);
+            if (idx !== lastIndex) {
+              lastIndex = idx;
+              sound.tick();
+              if (t < 0.85) vibrate(4);
+            }
+            drawWheel();
+            if (t < 1) {
+              requestAnimationFrame(frame);
+            } else {
+              rotation %= TAU;
+              resolve(indexAtPointer(rotation));
+            }
+          }
+          requestAnimationFrame(frame);
+        });
+      }
+
+      /* =========================================================
+       * 遊戲流程
+       * ========================================================= */
+      function setStatus(text) {
+        els.status.textContent = text;
+      }
+
+      function setSpinEnabled(on) {
+        els.spinBtn.disabled = !on;
+        els.hubBtn.disabled = !on;
+        els.spinBtn.classList.toggle('glow-pulse', on);
+      }
+
+      async function onSpin() {
+        if (spinning || !els.sheetRoot.classList.contains('hidden')) return;
+        spinning = true;
+        highlight = -1;
+        sound.unlock();
+        keepScreenAwake();
+        setSpinEnabled(false);
+        setStatus('轉轉轉……會是誰呢？👀');
+
+        const target = chooseTarget();
+        const landed = await spinTo(target);
+        spinning = false;
+        highlight = landed;
+        lastPicked = landed;
+        players[landed].picked += 1;
+        drawWheel();
+        renderStats();
+        sound.fanfare();
+        vibrate([60, 40, 60]);
+        setStatus(`🎯 輪到 ${players[landed].name}！`);
+
+        await wait(450);
+        await playRound(landed);
+
+        highlight = -1;
+        drawWheel();
+        renderStats();
+        setSpinEnabled(true);
+        setStatus('按「轉轉盤」抽下一位 🎡');
+      }
+
+      async function playRound(pi) {
+        const p = players[pi];
+        const choice = await showSheet({
+          html: `
+            <p class="text-center text-sm font-bold tracking-widest text-fuchsia-200/80">轉盤選中了</p>
+            <p class="pop mt-1 text-center text-4xl font-black" style="color:${shade(p.color, 0.35)}">${esc(p.name)}</p>
+            <p class="mt-3 text-center text-gray-300">要選哪一個？</p>`,
+          actions: [
+            { label: '💬 真心話', value: 'truth', variant: 'truth' },
+            { label: '🔥 大冒險', value: 'dare', variant: 'dare' },
+            { label: '🎲 隨便，讓命運決定', value: 'random', variant: 'secondary', span: true },
+          ],
+          columns: 2,
+        });
+
+        const kind = choice === 'random' ? pickOne(['truth', 'dare']) : choice;
+        let question = drawQuestion(kind);
+        let skipsLeft = 1;
+
+        for (;;) {
+          sound.ding();
+          const result = await showSheet({
+            html: questionCardHTML(p, kind, question, choice === 'random'),
+            actions: [
+              { label: '✅ 完成！', value: 'done', variant: 'good' },
+              { label: `🍺 不回答，喝${penaltyLabel()}！`, value: 'drink', variant: 'danger' },
+              { label: `🔄 換一題（剩 ${skipsLeft} 次）`, value: 'skip', variant: 'secondary', disabled: skipsLeft <= 0, span: true },
+            ],
+            columns: 2,
+          });
+
+          if (result === 'skip' && skipsLeft > 0) {
+            skipsLeft -= 1;
+            question = drawQuestion(kind);
+            continue;
+          }
+          if (result === 'drink') {
+            p.drank += 1;
+            sound.alarm();
+            vibrate([300, 100, 300]);
+            replayAnimation(els.flash, 'flash');
+            replayAnimation(els.wheelWrap, 'shake');
+            setStatus(`🍺 ${p.name} 不敢！喝${penaltyLabel()}！`);
+            await showSheet({
+              html: `
+                <div class="py-2 text-center">
+                  <p class="text-6xl" aria-hidden="true">🍺</p>
+                  <p class="mt-2 text-3xl font-black text-amber-200">${esc(p.name)} 喝${penaltyLabel()}！</p>
+                  <p class="mt-1 text-sm text-gray-400">不敢回答就乾了吧～</p>
+                </div>`,
+              actions: [{ label: '乾了！🍻', value: true, variant: 'primary' }],
+            });
+          } else {
+            p.done += 1;
+            sound.coin();
+          }
+          return;
+        }
+      }
+
+      function questionCardHTML(p, kind, question, random) {
+        const isTruth = kind === 'truth';
+        return `
+          <div class="card-${kind} flip-in rounded-3xl p-5 text-white shadow-xl ring-1 ring-white/30">
+            <div class="flex items-center justify-between text-sm font-black tracking-[0.25em] text-white/85">
+              <span>${isTruth ? '真心話 TRUTH' : '大冒險 DARE'}</span>
+              <span class="text-2xl" aria-hidden="true">${isTruth ? '💬' : '🔥'}</span>
+            </div>
+            <p class="mt-1 text-xs font-bold text-white/70">${esc(p.name)}${random ? '・命運幫你選了這個' : ''}${setup.mode === 'adult' ? '・🔞' : ''}</p>
+            <p class="mt-4 text-[1.45rem] font-black leading-snug drop-shadow">${esc(question)}</p>
+          </div>
+          <p class="mt-3 text-center text-xs text-gray-400">${
+            setup.mode === 'adult' ? '需要身體接觸的題目，對方不願意就換一題或喝酒。' : '不想回答也沒關係，喝酒就好 🍻'
+          }</p>`;
+      }
+
+      /* =========================================================
+       * 畫面
+       * ========================================================= */
+      function renderStats() {
+        els.stats.innerHTML = players
+          .map(
+            (p, i) => `
+            <li class="flex min-w-0 items-center gap-1.5 rounded-xl px-2 py-1.5 ${i === highlight ? 'bg-white/15 ring-1 ring-fuchsia-200/60' : 'bg-white/5'}">
+              <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background:${p.color}"></span>
+              <span class="min-w-0 flex-1 truncate font-bold">${esc(p.name)}</span>
+              <span class="shrink-0 tabular-nums text-[11px] tracking-tighter text-gray-300">🎯${p.picked} ✅${p.done} 🍺${p.drank}</span>
+            </li>`
+          )
+          .join('');
+      }
+
+      function renderSetup() {
+        const count = setup.names.length;
+        els.playerCount.textContent = `（${count} 人，${MIN_PLAYERS}–${MAX_PLAYERS} 人）`;
+        els.addPlayer.disabled = count >= MAX_PLAYERS;
+        els.nameList.innerHTML = setup.names
+          .map(
+            (name, i) => `
+            <div class="flex min-w-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 py-1 pl-2 pr-1" style="border-left:4px solid ${SLICE_COLORS[i % SLICE_COLORS.length]}">
+              <input data-name="${i}" type="text" maxlength="8" autocomplete="off" enterkeyhint="done"
+                value="${esc(name)}" placeholder="玩家${i + 1}" aria-label="玩家 ${i + 1} 名字"
+                class="min-w-0 flex-1 bg-transparent py-1.5 text-base font-bold text-white placeholder:text-gray-500 focus:outline-none" />
+              <button type="button" data-remove="${i}" aria-label="刪除玩家 ${i + 1}" ${count <= MIN_PLAYERS ? 'disabled' : ''}
+                class="shrink-0 rounded-lg p-1.5 text-gray-400 transition enabled:hover:text-red-300 enabled:active:scale-90 disabled:opacity-20">
+                ${Party.icon('x', 'h-4 w-4')}
+              </button>
+            </div>`
+          )
+          .join('');
+
+        els.modeOptions.querySelectorAll('[data-mode]').forEach((btn) => {
+          const on = btn.dataset.mode === setup.mode;
+          btn.setAttribute('aria-pressed', String(on));
+          btn.className = `mode-btn rounded-2xl border-2 px-3 py-3 text-left transition active:scale-95 ${
+            on
+              ? btn.dataset.mode === 'adult'
+                ? 'border-rose-400 bg-rose-500/25 text-white'
+                : 'border-fuchsia-300 bg-fuchsia-400/20 text-white'
+              : 'border-white/10 bg-white/5 text-gray-300'
+          }`;
+        });
+
+        els.penaltyOptions.innerHTML = PENALTIES.map(
+          (p) => `<button type="button" data-penalty="${p.id}" aria-pressed="${p.id === setup.penalty}" class="seg-btn rounded-xl border border-white/15 bg-white/5 py-2.5 font-black transition active:scale-95">${p.label}</button>`
+        ).join('');
+        els.noRepeat.checked = setup.noRepeat;
+      }
+
+      function showScreen(name) {
+        els.setup.classList.toggle('hidden', name !== 'setup');
+        els.setup.classList.toggle('flex', name === 'setup');
+        els.game.classList.toggle('hidden', name !== 'game');
+        els.game.classList.toggle('flex', name === 'game');
+        window.scrollTo(0, 0);
+      }
+
+      function startGame() {
+        players = setup.names.map((name, i) => ({
+          name: name.trim() || `玩家${i + 1}`,
+          color: SLICE_COLORS[i % SLICE_COLORS.length],
+          picked: 0,
+          done: 0,
+          drank: 0,
+        }));
+        rotation = 0;
+        lastPicked = -1;
+        highlight = -1;
+        els.modeBadge.textContent = `${setup.mode === 'adult' ? '🔞 18 禁題庫' : '😇 一般題庫'} · ${players.length} 人 · 不回答喝${penaltyLabel()}`;
+        showScreen('game');
+        resizeWheel();
+        renderStats();
+        setSpinEnabled(true);
+        setStatus('按「轉轉盤」看轉到誰 🎡');
+        sound.unlock();
+      }
+
+      /* =========================================================
+       * 事件綁定
+       * ========================================================= */
+      els.addPlayer.addEventListener('click', () => {
+        if (setup.names.length >= MAX_PLAYERS) return;
+        setup.names.push('');
+        saveSetup();
+        renderSetup();
+        const inputs = els.nameList.querySelectorAll('input');
+        inputs[inputs.length - 1].focus();
+      });
+      els.nameList.addEventListener('input', (event) => {
+        const i = event.target.dataset.name;
+        if (i === undefined) return;
+        setup.names[Number(i)] = event.target.value;
+        saveSetup();
+      });
+      els.nameList.addEventListener('click', (event) => {
+        const btn = event.target.closest('[data-remove]');
+        if (!btn || setup.names.length <= MIN_PLAYERS) return;
+        setup.names.splice(Number(btn.dataset.remove), 1);
+        saveSetup();
+        renderSetup();
+      });
+      els.modeOptions.addEventListener('click', async (event) => {
+        const btn = event.target.closest('[data-mode]');
+        if (!btn || btn.dataset.mode === setup.mode) return;
+        if (btn.dataset.mode === 'adult') {
+          const ok = await showSheet({
+            html: `
+              <div class="text-center">
+                <p class="text-5xl" aria-hidden="true">🔞</p>
+                <h2 class="mt-2 text-2xl font-black">18 禁題庫</h2>
+                <p class="mt-2 text-gray-300">內容包含曖昧、感情與輕度肢體接觸。<br />請確認<b class="text-rose-200">所有玩家都已滿 18 歲</b>，並且都同意玩這個尺度。</p>
+                <p class="mt-2 text-xs text-gray-400">任何人都可以隨時選擇喝酒跳過；身體接觸一定要對方同意。</p>
+              </div>`,
+            actions: [
+              { label: '大家都滿 18 歲，開啟', value: true, variant: 'danger' },
+              { label: '算了，玩一般的', value: false, variant: 'secondary' },
+            ],
+            dismissible: true,
+          });
+          if (!ok) return;
+        }
+        setup.mode = btn.dataset.mode;
+        saveSetup();
+        renderSetup();
+      });
+      els.penaltyOptions.addEventListener('click', (event) => {
+        const btn = event.target.closest('[data-penalty]');
+        if (!btn) return;
+        setup.penalty = btn.dataset.penalty;
+        saveSetup();
+        renderSetup();
+      });
+      els.noRepeat.addEventListener('change', () => {
+        setup.noRepeat = els.noRepeat.checked;
+        saveSetup();
+      });
+      els.startBtn.addEventListener('click', startGame);
+      els.spinBtn.addEventListener('click', onSpin);
+      els.hubBtn.addEventListener('click', onSpin);
+      els.settingsBtn.addEventListener('click', () => {
+        if (spinning) return;
+        renderSetup();
+        showScreen('setup');
+      });
+
+      if ('ResizeObserver' in window) {
+        new ResizeObserver(() => resizeWheel()).observe(els.canvas);
+      } else {
+        window.addEventListener('resize', resizeWheel);
+      }
+
+      Party.mountIcons();
+      document.querySelectorAll('[data-sound-toggle]').forEach((btn) => Party.bindSoundToggle(btn));
+      renderSetup();
+      showScreen('setup');
+
+      // 測試與除錯用
+      window.__tod = {
+        get players() {
+          return players;
+        },
+        get setup() {
+          return setup;
+        },
+        indexAtPointer: () => indexAtPointer(rotation),
+        get rotation() {
+          return rotation;
+        },
+      };
+    })();
+  </script>
+</body>
+</html>

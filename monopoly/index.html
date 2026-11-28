@@ -1,0 +1,1772 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#06231f" />
+  <meta name="description" content="喝酒大富翁：擲骰子繞一圈、買地蓋房，踩到別人的地就喝！2–8 人一台手機輪流玩。" />
+  <title>喝酒大富翁</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%B2%3C/text%3E%3C/svg%3E" />
+
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="../shared/party.css" />
+  <script src="../shared/party.js"></script>
+
+  <style>
+    html,
+    body {
+      background-color: #06231f;
+    }
+
+    .bg-felt {
+      background:
+        radial-gradient(80% 50% at 50% 0%, rgba(16, 185, 129, 0.22), transparent 70%),
+        radial-gradient(60% 40% at 50% 100%, rgba(251, 191, 36, 0.10), transparent 70%),
+        #06231f;
+    }
+
+    /* ---------- 棋盤 ---------- */
+    .board {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      grid-template-rows: repeat(7, minmax(0, 1fr));
+      gap: 3px;
+      aspect-ratio: 1 / 1;
+      width: 100%;
+      padding: 5px;
+      border-radius: 18px;
+      background: linear-gradient(160deg, #0f3d35, #082a25);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        0 0 0 2px rgba(251, 191, 36, 0.35),
+        0 20px 40px -16px rgba(0, 0, 0, 0.8);
+    }
+
+    .cell {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+      overflow: hidden;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      background: linear-gradient(180deg, #1e293b, #131c2b);
+      color: #f1f5f9;
+      font-size: clamp(8px, 2.45vw, 11px);
+      text-align: center;
+      transition: box-shadow 0.2s, transform 0.15s;
+    }
+    .cell:active { transform: scale(0.95); }
+    .cell .band { position: absolute; }
+    /* 內容避開色條 */
+    .cell.side-bottom { padding-top: 14%; }
+    .cell.side-top    { padding-bottom: 14%; }
+    .cell.side-left   { padding-right: 12%; }
+    .cell.side-right  { padding-left: 12%; }
+    .cell.side-bottom .band { top: 0; left: 0; right: 0; height: 15%; }
+    .cell.side-top .band    { bottom: 0; left: 0; right: 0; height: 15%; }
+    .cell.side-left .band   { right: 0; top: 0; bottom: 0; width: 15%; }
+    .cell.side-right .band  { left: 0; top: 0; bottom: 0; width: 15%; }
+    .cell .emo { font-size: clamp(12px, 4vw, 18px); line-height: 1; }
+    .cell .nm  { margin-top: 2px; font-weight: 800; line-height: 1.1; white-space: nowrap; }
+    .cell .sub { margin-top: 1px; font-size: 0.86em; line-height: 1.1; opacity: 0.8; white-space: nowrap; }
+
+    .cell.type-chance { background: linear-gradient(160deg, #f59e0b, #b45309); }
+    .cell.type-fate   { background: linear-gradient(160deg, #8b5cf6, #5b21b6); }
+    .cell.type-start  { background: linear-gradient(160deg, #10b981, #047857); }
+    .cell.type-jail   { background: linear-gradient(160deg, #475569, #1e293b); }
+    .cell.type-party  { background: linear-gradient(160deg, #ec4899, #9d174d); }
+    .cell.type-gojail { background: linear-gradient(160deg, #3b82f6, #1e3a8a); }
+
+    .cell.is-current { box-shadow: 0 0 0 2px #fde68a, 0 0 14px rgba(253, 230, 138, 0.7); z-index: 2; }
+
+    /* 棋子圖層：絕對定位，用 transform 移動，走格子時有過場 */
+    .tokens { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+    .token {
+      position: absolute;
+      left: 0;
+      top: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999px;
+      border: 2px solid #fff;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.55);
+      transition: transform 0.18s ease-out;
+      will-change: transform;
+    }
+    .token.is-turn { z-index: 2; box-shadow: 0 0 0 2px #fde68a, 0 0 12px 2px rgba(253, 230, 138, 0.8); }
+    .token .face { display: block; line-height: 1; }
+    @keyframes hop {
+      0%   { transform: translateY(0) scale(1); }
+      45%  { transform: translateY(-45%) scale(1.15); }
+      100% { transform: translateY(0) scale(1); }
+    }
+    .token.hop .face { animation: hop 0.2s ease-out; }
+
+    /* ---------- 骰子 ---------- */
+    .die {
+      display: grid;
+      grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+      width: clamp(34px, 10.5vw, 48px);
+      aspect-ratio: 1 / 1;
+      padding: 13%;
+      border-radius: 22%;
+      background: linear-gradient(145deg, #ffffff, #e2e8f0);
+      box-shadow:
+        inset 0 -3px 0 rgba(0, 0, 0, 0.15),
+        0 6px 14px -4px rgba(0, 0, 0, 0.7);
+    }
+    .pip { width: 72%; height: 72%; place-self: center; border-radius: 999px; background: #0f172a; }
+    .pip.off { visibility: hidden; }
+    .die.one .pip:not(.off) { background: #dc2626; }
+    @keyframes dice-roll {
+      0%   { transform: rotate(0) translateY(0); }
+      25%  { transform: rotate(-20deg) translateY(-5px); }
+      50%  { transform: rotate(16deg) translateY(0); }
+      75%  { transform: rotate(-9deg) translateY(-3px); }
+      100% { transform: rotate(0) translateY(0); }
+    }
+    .dice-rolling { animation: dice-roll 0.24s linear infinite; }
+
+    /* ---------- 中央面板 ---------- */
+    .center-panel {
+      grid-row: 2 / span 5;
+      grid-column: 2 / span 5;
+      min-width: 0;
+      min-height: 0;
+      border-radius: 14px;
+      background:
+        radial-gradient(90% 70% at 50% 20%, rgba(16, 185, 129, 0.25), transparent 70%),
+        rgba(2, 20, 17, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    /* ---------- 提示泡泡 ---------- */
+    @keyframes toast {
+      0%   { opacity: 0; transform: translate(-50%, 10px) scale(0.9); }
+      12%  { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      80%  { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -12px) scale(0.98); }
+    }
+    .toast-show { animation: toast 1.9s ease-out forwards; }
+
+    /* 卡片：機會（金）與命運（紫） */
+    .card-chance { background: linear-gradient(150deg, #fbbf24, #d97706 60%, #92400e); }
+    .card-fate   { background: linear-gradient(150deg, #a78bfa, #7c3aed 60%, #4c1d95); }
+
+    .seg-btn[aria-pressed="true"] { background: #fbbf24; color: #111827; border-color: #fbbf24; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .token { transition: none; }
+      .token.hop .face, .dice-rolling, .toast-show { animation: none; }
+      .toast-show { opacity: 1; }
+    }
+  </style>
+</head>
+
+<body class="bg-felt text-gray-100 antialiased">
+
+  <!-- ===================== 設定頁 ===================== -->
+  <section id="setup-screen" class="page-shell mx-auto flex w-full max-w-md flex-col gap-4">
+    <header class="flex items-center justify-between gap-3">
+      <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <h1 class="flex-1 text-[1.7rem] font-black tracking-wide text-amber-200">🎲 喝酒大富翁</h1>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+    </header>
+
+    <!-- 有存檔時才出現 -->
+    <button id="resume-btn" type="button" class="hidden w-full items-center justify-between gap-3 rounded-2xl border border-amber-300/50 bg-amber-400/15 px-4 py-3 text-left transition active:scale-[0.98]">
+      <span>
+        <span class="block text-base font-black text-amber-200">▶ 繼續上一局</span>
+        <span id="resume-info" class="block text-xs text-amber-100/70"></span>
+      </span>
+      <span class="text-2xl" aria-hidden="true">🎲</span>
+    </button>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-bold">玩家人數</h2>
+        <div class="flex items-center rounded-xl border border-white/15 bg-white/5" role="group" aria-label="玩家人數">
+          <button id="count-dec" type="button" aria-label="減少玩家" class="flex h-10 w-10 items-center justify-center text-gray-200 transition enabled:active:scale-90 disabled:opacity-30">
+            <span data-icon="minus" data-icon-class="h-5 w-5"></span>
+          </button>
+          <span id="count-value" class="w-8 text-center text-xl font-black tabular-nums text-amber-300"></span>
+          <button id="count-inc" type="button" aria-label="增加玩家" class="flex h-10 w-10 items-center justify-center text-gray-200 transition enabled:active:scale-90 disabled:opacity-30">
+            <span data-icon="plus" data-icon-class="h-5 w-5"></span>
+          </button>
+        </div>
+      </div>
+      <div id="name-list" class="mt-3 grid grid-cols-2 gap-2"></div>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4">
+      <h2 class="text-base font-bold">起始資金</h2>
+      <div id="money-options" class="mt-2 grid grid-cols-3 gap-2"></div>
+      <h2 class="mt-4 text-base font-bold">遊戲回合數</h2>
+      <div id="round-options" class="mt-2 grid grid-cols-4 gap-2"></div>
+    </div>
+
+    <details class="rounded-2xl border border-white/10 bg-black/25 p-4 text-sm text-gray-300">
+      <summary class="cursor-pointer text-base font-bold text-gray-100">📖 玩法說明</summary>
+      <div id="rules-setup" class="mt-2"></div>
+    </details>
+
+    <button id="start-btn" type="button" class="mt-auto flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-400 px-4 py-4 text-lg font-black text-gray-900 shadow-lg shadow-black/40 transition-transform active:scale-95">
+      🎲 開始遊戲
+    </button>
+    <p class="pb-1 text-center text-xs text-gray-500">飲酒過量，有害健康 · 喝酒不開車，開車不喝酒</p>
+  </section>
+
+  <!-- ===================== 遊戲頁 ===================== -->
+  <section id="game-screen" class="page-shell mx-auto hidden w-full max-w-md flex-col gap-3">
+    <header class="flex items-center justify-between gap-2">
+      <button id="exit-btn" type="button" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </button>
+      <h1 class="min-w-0 flex-1 truncate text-xl font-black tracking-wide text-amber-200">🎲 喝酒大富翁</h1>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+      <button id="menu-btn" type="button" aria-label="選單" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="menu" data-icon-class="h-5 w-5"></span>
+      </button>
+    </header>
+
+    <div id="board-wrap" class="relative">
+      <div id="board" class="board" aria-label="棋盤">
+        <div class="center-panel flex flex-col items-center justify-center gap-[clamp(4px,1.6vw,8px)] p-2 text-center">
+          <p id="round-label" class="text-[clamp(10px,2.8vw,12px)] font-bold tracking-widest text-emerald-200/80"></p>
+          <div id="turn-chip" class="flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-[clamp(13px,4vw,17px)] font-black"></div>
+          <div class="flex items-center gap-3" aria-hidden="true">
+            <div id="die-0" class="die"></div>
+            <div id="die-1" class="die"></div>
+          </div>
+          <button id="roll-btn" type="button" class="flex items-center gap-1.5 rounded-xl bg-amber-400 px-5 py-[clamp(6px,2vw,10px)] text-[clamp(14px,4.2vw,18px)] font-black text-gray-900 shadow-lg shadow-black/50 transition enabled:active:scale-95 disabled:opacity-40">
+            🎲 擲骰子
+          </button>
+          <p id="event-line" class="line-clamp-2 min-h-[2.4em] px-1 text-[clamp(10px,2.8vw,12px)] leading-snug text-gray-300"></p>
+        </div>
+        <div id="tokens" class="tokens"></div>
+      </div>
+      <div id="toast" class="pointer-events-none absolute left-1/2 top-[18%] z-30 max-w-[80%] -translate-x-1/2 rounded-full bg-gray-950/90 px-4 py-2 text-center text-sm font-bold text-amber-200 opacity-0 shadow-xl ring-1 ring-amber-300/40"></div>
+    </div>
+
+    <p id="rule-banner" class="hidden rounded-xl border border-violet-300/40 bg-violet-500/15 px-3 py-2 text-xs text-violet-100"></p>
+
+    <section id="players" class="grid grid-cols-2 gap-2" aria-label="玩家"></section>
+
+    <section class="rounded-2xl border border-white/10 bg-black/25 px-3 py-2.5" aria-label="最近動態">
+      <h2 class="text-xs font-bold tracking-widest text-emerald-200/70">最近動態</h2>
+      <ol id="recent" class="mt-1 flex flex-col gap-0.5 text-[13px] leading-snug text-gray-300"></ol>
+    </section>
+  </section>
+
+  <!-- ===================== 結算頁 ===================== -->
+  <section id="end-screen" class="page-shell mx-auto hidden w-full max-w-md flex-col gap-4">
+    <div class="pt-4 text-center">
+      <p class="text-5xl" aria-hidden="true">🏆</p>
+      <h1 class="mt-2 text-3xl font-black text-amber-200">遊戲結束！</h1>
+      <p id="end-sub" class="mt-1 text-sm text-gray-400"></p>
+    </div>
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4">
+      <h2 class="text-lg font-black">🍺 酒國英雄（喝最多）</h2>
+      <ol id="rank-drinks" class="mt-2 flex flex-col gap-1.5"></ol>
+    </div>
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4">
+      <h2 class="text-lg font-black">💰 地產大亨（現金＋地產）</h2>
+      <ol id="rank-assets" class="mt-2 flex flex-col gap-1.5"></ol>
+    </div>
+    <div class="mt-auto flex flex-col gap-2">
+      <button id="again-btn" type="button" class="w-full rounded-2xl bg-amber-400 px-4 py-4 text-lg font-black text-gray-900 shadow-lg transition-transform active:scale-95">🔄 再來一局</button>
+      <a href="../index.html" class="w-full rounded-2xl border border-white/15 bg-white/5 px-4 py-3 text-center font-bold text-gray-200 transition active:scale-95">回首頁</a>
+    </div>
+  </section>
+
+  <!-- 底部彈出卡片 -->
+  <div id="sheet-root" class="fixed inset-0 z-40 hidden" role="dialog" aria-modal="true">
+    <div id="sheet-backdrop" class="fade-in absolute inset-0 bg-black/65"></div>
+    <div id="sheet-panel" class="absolute inset-x-0 bottom-0 mx-auto max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border-t border-white/10 bg-gray-900 px-5 pt-5 shadow-2xl" style="padding-bottom: max(20px, env(safe-area-inset-bottom))"></div>
+  </div>
+
+  <!-- 踩到別人地時的全螢幕紅光 -->
+  <div id="flash" class="pointer-events-none fixed inset-0 z-50 bg-red-600 opacity-0" aria-hidden="true"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const { store, randomInt, shuffle, replayAnimation, wait, sound, vibrate, keepScreenAwake } = Party;
+      const esc = Party.escapeHTML;
+
+      /* =========================================================
+       * 設定
+       * ========================================================= */
+      const SAVE_KEY = 'workplace-minefield:monopoly:save';
+      const SETUP_KEY = 'workplace-minefield:monopoly:setup';
+      const BOARD_SIZE = 24;
+      const JAIL_INDEX = 6;
+      const PASS_START_BONUS = 200;
+      const MIN_PLAYERS = 2;
+      const MAX_PLAYERS = 8;
+      const MONEY_OPTIONS = [1000, 1500, 2000];
+      const ROUND_OPTIONS = [10, 15, 20, 0]; // 0 = 不限
+      const LOG_LIMIT = 80;
+
+      const PLAYER_LOOKS = [
+        { color: '#ef4444', token: '🐶' },
+        { color: '#38bdf8', token: '🐱' },
+        { color: '#f59e0b', token: '🦊' },
+        { color: '#10b981', token: '🐼' },
+        { color: '#a78bfa', token: '🐸' },
+        { color: '#f472b6', token: '🐵' },
+        { color: '#fb923c', token: '🐯' },
+        { color: '#a3e635', token: '🐰' },
+      ];
+
+      const LEVEL_NAMES = ['空地', '一棟房', '兩棟房', '酒店'];
+      const LEVEL_MARKS = ['🟫', '🏠', '🏠🏠', '🏨'];
+
+      // 地段：顏色、每次加蓋費用
+      const GROUPS = {
+        street:  { name: '路邊攤', color: '#b45309', house: 50 },
+        stirfry: { name: '熱炒店', color: '#0ea5e9', house: 50 },
+        izakaya: { name: '居酒屋', color: '#ec4899', house: 100 },
+        ktv:     { name: '歡唱區', color: '#f97316', house: 100 },
+        beer:    { name: '啤酒屋', color: '#ef4444', house: 150 },
+        bar:     { name: '酒吧街', color: '#eab308', house: 150 },
+        club:    { name: '夜店區', color: '#8b5cf6', house: 200 },
+      };
+
+      // 24 格：從右下角「起點」逆時針繞一圈。rent = 各等級（空地/一棟/兩棟/酒店）要喝幾口（10 口 = 一杯）
+      const SQUARES = [
+        { type: 'start',  name: '起點',       short: '起點',   emoji: '🚩' },
+        { type: 'prop',   name: '超商門口',   short: '超商',   emoji: '🏪', group: 'street',  price: 60,  rent: [1, 2, 3, 5] },
+        { type: 'chance', name: '機會',       short: '機會',   emoji: '❓' },
+        { type: 'prop',   name: '巷口滷味',   short: '滷味',   emoji: '🍢', group: 'street',  price: 60,  rent: [1, 2, 3, 5] },
+        { type: 'prop',   name: '快炒一百',   short: '快炒',   emoji: '🍳', group: 'stirfry', price: 100, rent: [1, 2, 4, 5] },
+        { type: 'fate',   name: '命運',       short: '命運',   emoji: '🔮' },
+        { type: 'jail',   name: '醒酒室',     short: '醒酒室', emoji: '🛌' },
+        { type: 'prop',   name: '海產攤',     short: '海產',   emoji: '🦐', group: 'stirfry', price: 120, rent: [1, 2, 4, 5] },
+        { type: 'prop',   name: '巷弄居酒屋', short: '居酒屋', emoji: '🏮', group: 'izakaya', price: 140, rent: [2, 3, 4, 6] },
+        { type: 'chance', name: '機會',       short: '機會',   emoji: '❓' },
+        { type: 'prop',   name: '深夜串燒',   short: '串燒',   emoji: '🍡', group: 'izakaya', price: 160, rent: [2, 3, 5, 6] },
+        { type: 'prop',   name: 'KTV 包廂',   short: 'KTV',    emoji: '🎤', group: 'ktv',     price: 180, rent: [2, 3, 5, 8] },
+        { type: 'party',  name: '續攤廣場',   short: '續攤',   emoji: '🎉' },
+        { type: 'fate',   name: '命運',       short: '命運',   emoji: '🔮' },
+        { type: 'prop',   name: '卡拉 OK',    short: '卡拉OK', emoji: '🎶', group: 'ktv',     price: 200, rent: [2, 4, 5, 8] },
+        { type: 'prop',   name: '精釀酒吧',   short: '精釀',   emoji: '🍺', group: 'beer',    price: 220, rent: [2, 4, 6, 10] },
+        { type: 'chance', name: '機會',       short: '機會',   emoji: '❓' },
+        { type: 'prop',   name: '德式啤酒屋', short: '啤酒屋', emoji: '🍻', group: 'beer',    price: 240, rent: [3, 4, 6, 10] },
+        { type: 'gojail', name: '被抓去醒酒', short: '抓去醒酒', emoji: '🚓' },
+        { type: 'prop',   name: '威士忌吧',   short: '威士忌', emoji: '🥃', group: 'bar',     price: 260, rent: [3, 5, 8, 10] },
+        { type: 'fate',   name: '命運',       short: '命運',   emoji: '🔮' },
+        { type: 'prop',   name: '屋頂調酒吧', short: '調酒',   emoji: '🍸', group: 'bar',     price: 280, rent: [3, 5, 8, 10] },
+        { type: 'prop',   name: '信義夜店',   short: '夜店',   emoji: '🪩', group: 'club',    price: 320, rent: [3, 5, 8, 10] },
+        { type: 'prop',   name: '香檳 VIP 包廂', short: 'VIP', emoji: '🍾', group: 'club',    price: 350, rent: [4, 6, 10, 15] },
+      ];
+
+      /*
+       * 卡片效果 fx.kind：
+       *   money(amount)            加／扣錢（錢不夠就付光再喝一口）
+       *   collect(amount)          其他人每人給你錢
+       *   move(steps)              前進／後退，停下後照常結算該格
+       *   moveTo(to)               前進到指定格（經過起點照領錢）
+       *   jail                     去醒酒室
+       *   free                     免喝卡 +1
+       *   rule                     小規則，到你下一回合前有效
+       *   self(n)                  自己喝
+       *   group(who, n)            一群人喝：all / neighbors / selfNext / richest / mostLand / leastSelf
+       *   pick(n, withSelf)        指定一人喝（withSelf：你也陪喝）
+       *   challenge(n)             做到沒事、做不到喝
+       *   duel(n)                  和指定一人猜拳，輸的喝
+       *   loser(n)                 全員比賽，選出輸家喝
+       */
+      const CHANCE_CARDS = [
+        { title: '年終獎金入帳！', text: '老闆今年很大方，領 $200。', fx: { kind: 'money', amount: 200 } },
+        { title: '直奔起點', text: '前進到起點，領 $200。', fx: { kind: 'moveTo', to: 0 } },
+        { title: '搭小黃續攤', text: '前進 3 格。', fx: { kind: 'move', steps: 3 } },
+        { title: '走錯包廂', text: '倒退 3 格。', fx: { kind: 'move', steps: -3 } },
+        { title: '酒測沒過', text: '直接去醒酒室，下一回合休息（或乾一杯出來）。', fx: { kind: 'jail' } },
+        { title: '老闆罩你', text: '獲得免喝卡 1 張 🛡️，任何一次要你自己喝的罰酒都能抵掉。', fx: { kind: 'free' } },
+        { title: '刷卡請客', text: '幫大家買單，付 $100。', fx: { kind: 'money', amount: -100 } },
+        { title: '升官加薪', text: '其他玩家每人包 $50 紅包給你。', fx: { kind: 'collect', amount: 50 } },
+        { title: '夜店 VIP 邀請', text: '前進到「信義夜店」。', fx: { kind: 'moveTo', to: 22 } },
+        { title: '發票中獎', text: '領 $100，再指定一人喝 1 口幫你慶祝。', fx: { kind: 'pick', n: 1, bonus: 100 } },
+        { title: '手機掉進火鍋', text: '修理費 $150。', fx: { kind: 'money', amount: -150 } },
+        { title: '喝到斷片', text: '自己喝 2 口醒醒腦。', fx: { kind: 'self', n: 2 } },
+        { title: '想唱歌了', text: '前進到「KTV 包廂」。', fx: { kind: 'moveTo', to: 11 } },
+        { title: '股票漲停', text: '領 $150。', fx: { kind: 'money', amount: 150 } },
+        { title: '計程車繞路', text: '付車資 $50，再喝 1 口壓壓驚。', fx: { kind: 'money', amount: -50, drink: 1 } },
+        { title: '發票對錯期', text: '開心了三秒……自己喝 1 口。', fx: { kind: 'self', n: 1 } },
+      ];
+
+      const FATE_CARDS = [
+        { title: '好兄弟乾杯', text: '你和下一位玩家各喝 1 口。', fx: { kind: 'group', who: 'selfNext', n: 1 } },
+        { title: '全場乾杯！', text: '所有人各喝 1 口。', fx: { kind: 'group', who: 'all', n: 1 } },
+        { title: '點名時間', text: '指定一人喝 2 口。', fx: { kind: 'pick', n: 2 } },
+        { title: '左鄰右舍', text: '上一位與下一位玩家各喝 1 口。', fx: { kind: 'group', who: 'neighbors', n: 1 } },
+        { title: '猜拳決勝負', text: '和指定一人猜拳，輸的人喝 2 口。', fx: { kind: 'duel', n: 2 } },
+        { title: '有錢人請客', text: '現金最多的人喝 2 口（同分一起喝）。', fx: { kind: 'group', who: 'richest', n: 2 } },
+        { title: '地主繳酒稅', text: '擁有最多地的人喝 2 口（同分一起喝）。', fx: { kind: 'group', who: 'mostLand', n: 2 } },
+        { title: '真心話時間', text: '說出一個你在公司的小秘密，不說就喝 3 口。', fx: { kind: 'challenge', n: 3 } },
+        { title: '台語祝酒詞', text: '用台語說一段祝酒詞，說不出來喝 2 口。', fx: { kind: 'challenge', n: 2 } },
+        { title: '交杯酒', text: '指定一人跟你喝交杯酒，兩人各喝 1 口。', fx: { kind: 'pick', n: 1, withSelf: true } },
+        { title: '禁語令', text: '到你下一回合前，誰說出「喝」這個字就喝 1 口。', fx: { kind: 'rule' } },
+        { title: '綽號令', text: '到你下一回合前，叫別人只能叫「老闆」，叫名字的人喝 1 口。', fx: { kind: 'rule' } },
+        { title: '主管模仿秀', text: '模仿主管開會說一句話，沒有人笑就喝 2 口。', fx: { kind: 'challenge', n: 2 } },
+        { title: '天降甘霖', text: '獲得免喝卡 1 張 🛡️。', fx: { kind: 'free' } },
+        { title: '同病相憐', text: '你和目前喝最少的人各喝 1 口。', fx: { kind: 'group', who: 'leastSelf', n: 1 } },
+        { title: '酒名接龍', text: '從你開始輪流說一種酒的名字，卡住或重複的人喝 2 口。', fx: { kind: 'loser', n: 2 } },
+      ];
+
+      const RULES_HTML = `
+        <ul class="list-disc space-y-1 pl-5 leading-relaxed">
+          <li>輪流按「擲骰子」，兩顆骰子加起來走幾格，繞著棋盤走。</li>
+          <li><b>經過起點</b>領 $200；剛好停在起點，還能指定一人喝 1 口。</li>
+          <li><b>空地</b>可以用錢買下；<b>自己的地</b>可以花錢加蓋（最多到酒店）。</li>
+          <li><b>踩到別人的地</b>要罰喝！等級越高喝越多；地主擁有同色兩塊時，空地罰酒加倍。</li>
+          <li><b>機會卡</b>多半跟錢和移動有關；<b>命運卡</b>多半是大家一起喝的小任務。</li>
+          <li><b>醒酒室</b>：下一回合要休息，或當場乾一杯馬上出來。</li>
+          <li><b>擲出一對</b>（兩顆一樣）：指定一人喝 1 口。</li>
+          <li><b>續攤廣場</b>：全場各喝 1 口。</li>
+          <li>錢只拿來買地蓋房，罰則全部是喝酒；10 口 = 一杯。</li>
+          <li><b>免喝卡</b>🛡️ 可以抵掉一次要自己喝的罰酒。</li>
+          <li>到達設定的回合數就結算：喝最多的是酒國英雄，資產最多的是地產大亨。</li>
+        </ul>`;
+
+      /* =========================================================
+       * DOM
+       * ========================================================= */
+      const $ = (id) => document.getElementById(id);
+      const els = {
+        setup: $('setup-screen'),
+        game: $('game-screen'),
+        end: $('end-screen'),
+        resumeBtn: $('resume-btn'),
+        resumeInfo: $('resume-info'),
+        countDec: $('count-dec'),
+        countInc: $('count-inc'),
+        countValue: $('count-value'),
+        nameList: $('name-list'),
+        moneyOptions: $('money-options'),
+        roundOptions: $('round-options'),
+        startBtn: $('start-btn'),
+        exitBtn: $('exit-btn'),
+        menuBtn: $('menu-btn'),
+        boardWrap: $('board-wrap'),
+        board: $('board'),
+        tokens: $('tokens'),
+        roundLabel: $('round-label'),
+        turnChip: $('turn-chip'),
+        dice: [$('die-0'), $('die-1')],
+        rollBtn: $('roll-btn'),
+        eventLine: $('event-line'),
+        toast: $('toast'),
+        ruleBanner: $('rule-banner'),
+        players: $('players'),
+        recent: $('recent'),
+        endSub: $('end-sub'),
+        rankDrinks: $('rank-drinks'),
+        rankAssets: $('rank-assets'),
+        againBtn: $('again-btn'),
+        sheetRoot: $('sheet-root'),
+        sheetBackdrop: $('sheet-backdrop'),
+        sheetPanel: $('sheet-panel'),
+        flash: $('flash'),
+      };
+
+      /* =========================================================
+       * 狀態
+       * ========================================================= */
+      let S = null;          // 一局遊戲的完整狀態（會存進 localStorage）
+      let busy = false;      // 回合進行中（擲骰、走格、結算）時鎖住操作
+      let cells = [];        // 24 個格子的 DOM
+      let tokenEls = [];     // 每位玩家棋子的 DOM
+
+      const setup = loadSetup();
+
+      function loadSetup() {
+        const saved = store.getJSON(SETUP_KEY, {});
+        const count = Number.isInteger(saved.count) ? Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, saved.count)) : 4;
+        const names = Array.from({ length: MAX_PLAYERS }, (_, i) =>
+          Array.isArray(saved.names) && typeof saved.names[i] === 'string' ? saved.names[i] : ''
+        );
+        return {
+          count,
+          names,
+          startMoney: MONEY_OPTIONS.includes(saved.startMoney) ? saved.startMoney : 1500,
+          maxRounds: ROUND_OPTIONS.includes(saved.maxRounds) ? saved.maxRounds : 15,
+        };
+      }
+
+      const saveSetup = () => store.setJSON(SETUP_KEY, setup);
+      const save = () => {
+        if (S && S.phase === 'playing') store.setJSON(SAVE_KEY, S);
+      };
+
+      /* =========================================================
+       * 小工具
+       * ========================================================= */
+      // 口數 → 「3 口」「半杯」「一杯」「1 杯半」
+      function formatDrinks(n) {
+        const cups = Math.floor(n / 10);
+        const rest = n % 10;
+        if (cups === 0) return rest === 5 ? '半杯' : `${rest} 口`;
+        if (rest === 0) return cups === 1 ? '一杯' : `${cups} 杯`;
+        if (rest === 5) return `${cups} 杯半`;
+        return `${cups} 杯又 ${rest} 口`;
+      }
+
+      const money = (n) => `$${n.toLocaleString('en-US')}`;
+
+      function chip(pi) {
+        const p = S.players[pi];
+        return `<span class="whitespace-nowrap font-black" style="color:${p.color}">${p.token}${esc(p.name)}</span>`;
+      }
+
+      const nextIndex = (pi, step = 1) => (pi + step + S.players.length) % S.players.length;
+
+      function ownsGroup(pi, group) {
+        return SQUARES.every((sq, idx) => sq.group !== group || (S.props[idx] && S.props[idx].owner === pi));
+      }
+
+      function rentOf(idx) {
+        const own = S.props[idx];
+        const sq = SQUARES[idx];
+        const base = sq.rent[own.level];
+        return own.level === 0 && ownsGroup(own.owner, sq.group) ? base * 2 : base;
+      }
+
+      const landCount = (pi) => Object.values(S.props).filter((o) => o.owner === pi).length;
+
+      function assetsOf(pi) {
+        let total = S.players[pi].money;
+        Object.entries(S.props).forEach(([idx, own]) => {
+          if (own.owner !== pi) return;
+          const sq = SQUARES[idx];
+          total += sq.price + own.level * GROUPS[sq.group].house;
+        });
+        return total;
+      }
+
+      function log(text) {
+        S.log.unshift(text);
+        if (S.log.length > LOG_LIMIT) S.log.length = LOG_LIMIT;
+      }
+
+      function addDrinks(pi, n) {
+        S.players[pi].drinks += n;
+      }
+
+      let toastTimer = null;
+      function toast(text) {
+        els.toast.textContent = text;
+        els.toast.classList.remove('toast-show');
+        void els.toast.offsetWidth;
+        els.toast.classList.add('toast-show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => els.toast.classList.remove('toast-show'), 2000);
+      }
+
+      /* =========================================================
+       * 底部彈出卡片（所有事件都用它，回傳使用者按了哪個按鈕）
+       * ========================================================= */
+      const SHEET_TONES = {
+        neutral: 'bg-white/10 text-gray-200',
+        good: 'bg-emerald-500/20 text-emerald-200',
+        danger: 'bg-red-500/25 text-red-200',
+        info: 'bg-sky-500/20 text-sky-200',
+        chance: 'bg-amber-400/25 text-amber-200',
+        fate: 'bg-violet-500/25 text-violet-200',
+      };
+
+      const ACTION_STYLES = {
+        primary: 'bg-amber-400 text-gray-900',
+        danger: 'bg-red-500 text-white',
+        good: 'bg-emerald-500 text-white',
+        secondary: 'border border-white/15 bg-white/5 text-gray-100',
+      };
+
+      let sheetResolve = null;
+
+      /**
+       * @param {object} opt
+       *   emoji / kicker / title / body(HTML) / tone
+       *   card: 'chance' | 'fate'  → 用卡片樣式包起來並翻面
+       *   actions: [{ label, value, variant, disabled, color }]
+       *   columns: 按鈕排幾欄（玩家選單用 2）
+       *   dismissible: 點背景可以關閉（回傳 null）
+       */
+      function showSheet(opt) {
+        const { emoji = '', kicker = '', title = '', body = '', tone = 'neutral', card = null, columns = 1, dismissible = false } = opt;
+        const actions = opt.actions || [{ label: '好', value: true, variant: 'primary' }];
+
+        const head = `
+          ${kicker ? `<span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${SHEET_TONES[tone] || SHEET_TONES.neutral}">${kicker}</span>` : ''}
+          <h2 class="mt-2 flex items-center gap-2 text-2xl font-black leading-tight">${emoji ? `<span aria-hidden="true">${emoji}</span>` : ''}<span>${title}</span></h2>`;
+
+        const content = card
+          ? `<div class="card-${card} flip-in rounded-3xl p-5 text-white shadow-xl ring-1 ring-white/30">
+               <div class="flex items-center justify-between text-sm font-black tracking-[0.3em] text-white/85">
+                 <span>${card === 'chance' ? '機會 CHANCE' : '命運 FATE'}</span><span class="text-2xl" aria-hidden="true">${card === 'chance' ? '❓' : '🔮'}</span>
+               </div>
+               <h2 class="mt-3 text-[1.7rem] font-black leading-tight drop-shadow">${title}</h2>
+               <div class="mt-2 text-base font-medium leading-relaxed text-white/95">${body}</div>
+             </div>`
+          : `${head}<div class="mt-2 text-[15px] leading-relaxed text-gray-300">${body}</div>`;
+
+        const buttons = actions
+          .map((a, i) => {
+            const style = a.color
+              ? `style="background:${a.color}26;border:2px solid ${a.color};color:#fff"`
+              : '';
+            const cls = a.color ? '' : ACTION_STYLES[a.variant || 'secondary'];
+            return `<button type="button" data-action="${i}" ${a.disabled ? 'disabled' : ''} ${style}
+              class="w-full rounded-2xl px-4 py-3.5 text-base font-black shadow-lg shadow-black/30 transition enabled:active:scale-95 disabled:opacity-35 ${cls}">${a.label}</button>`;
+          })
+          .join('');
+
+        els.sheetPanel.innerHTML = `
+          ${content}
+          <div class="mt-5 grid gap-2.5 ${columns === 2 ? 'grid-cols-2' : 'grid-cols-1'}">${buttons}</div>`;
+
+        els.sheetRoot.classList.remove('hidden');
+        replayAnimation(els.sheetPanel, 'sheet-up');
+
+        return new Promise((resolve) => {
+          sheetResolve = resolve;
+          const close = (value) => {
+            if (sheetResolve !== resolve) return;
+            sheetResolve = null;
+            els.sheetRoot.classList.add('hidden');
+            els.sheetPanel.innerHTML = '';
+            resolve(value);
+          };
+          els.sheetPanel.querySelectorAll('[data-action]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              sound.unlock();
+              close(actions[Number(btn.dataset.action)].value);
+            });
+          });
+          els.sheetBackdrop.onclick = dismissible ? () => close(null) : null;
+        });
+      }
+
+      const isSheetOpen = () => !els.sheetRoot.classList.contains('hidden');
+
+      // 選一位玩家（exclude 裡的人不能選）
+      function pickPlayer({ emoji = '👉', kicker = '指定', title, body = '', exclude = [] }) {
+        const actions = S.players
+          .map((p, i) => ({ label: `${p.token} ${esc(p.name)}`, value: i, color: p.color }))
+          .filter((a) => !exclude.includes(a.value));
+        return showSheet({ emoji, kicker, title, body, tone: 'info', actions, columns: 2 });
+      }
+
+      /* =========================================================
+       * 喝酒結算
+       * ========================================================= */
+      // 自己要喝的罰酒：可以用免喝卡抵掉
+      function drinkActions(pi, n, shieldable = true) {
+        const p = S.players[pi];
+        const actions = [{ label: `乾了！喝 ${formatDrinks(n)} 🍺`, value: 'drink', variant: 'danger' }];
+        if (shieldable && p.freeCards > 0) {
+          actions.push({ label: `用免喝卡 🛡️（剩 ${p.freeCards} 張）`, value: 'shield', variant: 'good' });
+        }
+        return actions;
+      }
+
+      function applyPersonalDrink(pi, n, choice, reason) {
+        const p = S.players[pi];
+        if (choice === 'shield') {
+          p.freeCards -= 1;
+          sound.ding();
+          log(`${p.name} 用免喝卡躲過 ${formatDrinks(n)}（${reason}）`);
+          toast(`${p.name} 用了免喝卡 🛡️`);
+        } else {
+          addDrinks(pi, n);
+          log(`${p.name} 喝 ${formatDrinks(n)}（${reason}）`);
+        }
+        save();
+        renderAll();
+      }
+
+      async function personalDrink(pi, n, { emoji, kicker, title, body = '', reason, shieldable = true }) {
+        const choice = await showSheet({
+          tone: 'danger',
+          emoji,
+          kicker,
+          title,
+          body: `<p class="my-2 text-center text-[1.65rem] font-black text-amber-200">${chip(pi)} 喝 ${formatDrinks(n)}</p>${body}`,
+          actions: drinkActions(pi, n, shieldable),
+        });
+        applyPersonalDrink(pi, n, choice, reason || title);
+      }
+
+      function drinkListHTML(entries) {
+        return `<ul class="mt-3 flex flex-col gap-1.5">${entries
+          .map(({ pi, n }) => `<li class="flex items-center justify-between rounded-xl bg-black/25 px-3 py-2 text-base">${chip(pi)}<span class="font-black text-amber-200">喝 ${formatDrinks(n)}</span></li>`)
+          .join('')}</ul>`;
+      }
+
+      function applyGroupDrinks(entries, reason) {
+        entries.forEach(({ pi, n }) => addDrinks(pi, n));
+        log(`${entries.map(({ pi, n }) => `${S.players[pi].name} ${formatDrinks(n)}`).join('、')}（${reason}）`);
+        save();
+        renderAll();
+      }
+
+      /* =========================================================
+       * 棋盤
+       * ========================================================= */
+      // 格子編號 → CSS grid 的 [列, 欄]
+      function gridPos(i) {
+        if (i === 0) return [7, 7];
+        if (i < 6) return [7, 7 - i];
+        if (i === 6) return [7, 1];
+        if (i < 12) return [7 - (i - 6), 1];
+        if (i === 12) return [1, 1];
+        if (i < 18) return [1, 1 + (i - 12)];
+        if (i === 18) return [1, 7];
+        return [1 + (i - 18), 7];
+      }
+
+      function sideOf(i) {
+        if (i % 6 === 0) return 'corner';
+        if (i < 6) return 'bottom';
+        if (i < 12) return 'left';
+        if (i < 18) return 'top';
+        return 'right';
+      }
+
+      function buildBoard() {
+        els.board.querySelectorAll('.cell').forEach((c) => c.remove());
+        cells = SQUARES.map((sq, i) => {
+          const [row, col] = gridPos(i);
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.className = `cell type-${sq.type} side-${sideOf(i)}`;
+          cell.style.gridRow = row;
+          cell.style.gridColumn = col;
+          cell.dataset.index = i;
+          cell.addEventListener('click', () => onCellTap(i));
+          els.board.insertBefore(cell, els.tokens);
+          return cell;
+        });
+      }
+
+      function paintCells() {
+        const currentPos = S.players[S.current].pos;
+        cells.forEach((cell, i) => {
+          const sq = SQUARES[i];
+          cell.classList.toggle('is-current', i === currentPos);
+          if (sq.type !== 'prop') {
+            cell.innerHTML = `<span class="emo" aria-hidden="true">${sq.emoji}</span><span class="nm">${sq.short}</span>`;
+            cell.setAttribute('aria-label', sq.name);
+            return;
+          }
+          const g = GROUPS[sq.group];
+          const own = S.props[i];
+          if (own) {
+            const owner = S.players[own.owner];
+            cell.style.background = `linear-gradient(180deg, ${owner.color}55, ${owner.color}22), #131c2b`;
+            cell.style.borderColor = owner.color;
+            cell.style.borderWidth = '2px';
+          } else {
+            cell.style.background = '';
+            cell.style.borderColor = '';
+            cell.style.borderWidth = '';
+          }
+          const sub = own ? (own.level ? LEVEL_MARKS[own.level] : `${S.players[own.owner].token}`) : `$${sq.price}`;
+          cell.innerHTML = `
+            <span class="band" style="background:${g.color}"></span>
+            <span class="emo" aria-hidden="true">${sq.emoji}</span>
+            <span class="nm">${sq.short}</span>
+            <span class="sub">${sub}</span>`;
+          cell.setAttribute(
+            'aria-label',
+            `${sq.name}，${own ? `${S.players[own.owner].name} 的${LEVEL_NAMES[own.level]}` : `空地 $${sq.price}`}`
+          );
+        });
+      }
+
+      function buildTokens() {
+        tokenEls = S.players.map((p) => {
+          const el = document.createElement('div');
+          el.className = 'token';
+          el.style.background = p.color;
+          el.innerHTML = `<span class="face">${p.token}</span>`;
+          return el;
+        });
+        els.tokens.replaceChildren(...tokenEls);
+        positionTokens();
+      }
+
+      // 依格子實際位置擺棋子；同一格有多顆時排成小方陣
+      function positionTokens() {
+        if (!S || !cells.length) return;
+        const boardRect = els.board.getBoundingClientRect();
+        const byPos = {};
+        S.players.forEach((p, i) => (byPos[p.pos] = byPos[p.pos] || []).push(i));
+
+        Object.entries(byPos).forEach(([pos, list]) => {
+          const rect = cells[pos].getBoundingClientRect();
+          const size = Math.max(14, rect.width * (list.length > 4 ? 0.36 : 0.44));
+          const cols = list.length === 1 ? 1 : list.length <= 4 ? 2 : 3;
+          const rows = Math.ceil(list.length / cols);
+          const gap = size * 0.72;
+          list.forEach((pi, k) => {
+            const col = k % cols;
+            const row = Math.floor(k / cols);
+            const cx = rect.left - boardRect.left + rect.width / 2 + (col - (cols - 1) / 2) * gap;
+            const cy = rect.top - boardRect.top + rect.height / 2 + (row - (rows - 1) / 2) * gap;
+            const el = tokenEls[pi];
+            el.style.width = `${size}px`;
+            el.style.height = `${size}px`;
+            el.style.fontSize = `${size * 0.6}px`;
+            el.style.transform = `translate(${cx - size / 2}px, ${cy - size / 2}px)`;
+            el.classList.toggle('is-turn', pi === S.current);
+          });
+        });
+      }
+
+      /* =========================================================
+       * 骰子
+       * ========================================================= */
+      const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+
+      function paintDie(k, n) {
+        const die = els.dice[k];
+        die.classList.toggle('one', n === 1);
+        die.innerHTML = Array.from({ length: 9 }, (_, i) => `<span class="pip ${PIPS[n].includes(i) ? '' : 'off'}"></span>`).join('');
+      }
+
+      async function rollDice() {
+        const result = [randomInt(6) + 1, randomInt(6) + 1];
+        sound.dice();
+        vibrate(30);
+        els.dice.forEach((d) => d.classList.add('dice-rolling'));
+        for (let i = 0; i < 10; i += 1) {
+          paintDie(0, randomInt(6) + 1);
+          paintDie(1, randomInt(6) + 1);
+          await wait(60);
+        }
+        els.dice.forEach((d) => d.classList.remove('dice-rolling'));
+        paintDie(0, result[0]);
+        paintDie(1, result[1]);
+        els.dice.forEach((d) => replayAnimation(d, 'pop'));
+        S.lastDice = result;
+        await wait(380);
+        return result;
+      }
+
+      /* =========================================================
+       * 畫面
+       * ========================================================= */
+      function renderCenter() {
+        const p = S.players[S.current];
+        els.roundLabel.textContent = S.maxRounds ? `第 ${S.round} / ${S.maxRounds} 回合` : `第 ${S.round} 回合`;
+        els.turnChip.style.borderColor = p.color;
+        els.turnChip.style.background = `${p.color}22`;
+        els.turnChip.innerHTML = `<span aria-hidden="true">${p.token}</span><span class="truncate">${esc(p.name)}</span>${p.jailTurns ? '<span aria-hidden="true">🛌</span>' : ''}`;
+        els.rollBtn.disabled = busy || isSheetOpen();
+        els.rollBtn.innerHTML = p.jailTurns && !busy ? '🛌 醒酒室' : '🎲 擲骰子';
+        els.rollBtn.classList.toggle('attention', !busy);
+        els.eventLine.textContent = S.log[0] || `輪到 ${p.name}，按「擲骰子」開始！`;
+
+        if (S.rule) {
+          els.ruleBanner.classList.remove('hidden');
+          els.ruleBanner.textContent = `📜 ${S.players[S.rule.by].name} 的小規則：${S.rule.text}`;
+        } else {
+          els.ruleBanner.classList.add('hidden');
+        }
+        renderRecent();
+      }
+
+      function renderPlayers() {
+        els.players.innerHTML = S.players
+          .map((p, i) => {
+            const isTurn = i === S.current;
+            return `
+              <div class="flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 transition ${isTurn ? 'scale-[1.02]' : 'opacity-85'}"
+                style="border-color:${isTurn ? p.color : 'rgba(255,255,255,0.1)'};background:${isTurn ? `${p.color}2e` : 'rgba(0,0,0,0.25)'};${isTurn ? `box-shadow:0 0 14px ${p.color}66` : ''}">
+                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-white text-base" style="background:${p.color}">${p.token}</span>
+                <div class="min-w-0 flex-1">
+                  <p class="truncate text-sm font-black">${esc(p.name)}${p.jailTurns ? ' 🛌' : ''}</p>
+                  <p class="flex flex-wrap gap-x-2 text-xs tabular-nums text-gray-300">
+                    <span>💰${money(p.money)}</span><span title="累計喝了幾口">🍺${p.drinks}</span>${p.freeCards ? `<span>🛡️${p.freeCards}</span>` : ''}
+                  </p>
+                </div>
+              </div>`;
+          })
+          .join('');
+      }
+
+      function renderRecent() {
+        els.recent.innerHTML = S.log
+          .slice(0, 4)
+          .map((t, i) => `<li class="truncate ${i === 0 ? 'font-bold text-gray-100' : 'opacity-70'}">${esc(t)}</li>`)
+          .join('');
+      }
+
+      function renderAll() {
+        if (!S) return;
+        paintCells();
+        positionTokens();
+        renderCenter();
+        renderPlayers();
+      }
+
+      function showScreen(name) {
+        els.setup.classList.toggle('hidden', name !== 'setup');
+        els.setup.classList.toggle('flex', name === 'setup');
+        els.game.classList.toggle('hidden', name !== 'game');
+        els.game.classList.toggle('flex', name === 'game');
+        els.end.classList.toggle('hidden', name !== 'end');
+        els.end.classList.toggle('flex', name === 'end');
+        window.scrollTo(0, 0);
+      }
+
+      /* =========================================================
+       * 移動
+       * ========================================================= */
+      async function moveSteps(pi, steps) {
+        const p = S.players[pi];
+        const dir = steps >= 0 ? 1 : -1;
+        for (let k = 0; k < Math.abs(steps); k += 1) {
+          p.pos = (p.pos + dir + BOARD_SIZE) % BOARD_SIZE;
+          if (dir > 0 && p.pos === 0) {
+            p.money += PASS_START_BONUS;
+            sound.coin();
+            toast(`${p.name} 經過起點，領 $${PASS_START_BONUS} 💰`);
+            log(`${p.name} 經過起點領 $${PASS_START_BONUS}`);
+          } else {
+            sound.tick();
+          }
+          paintCells();
+          positionTokens();
+          replayAnimation(tokenEls[pi], 'hop');
+          renderPlayers();
+          await wait(210);
+        }
+        save();
+        await wait(150);
+      }
+
+      async function sendToJail(pi, reason) {
+        const p = S.players[pi];
+        p.pos = JAIL_INDEX;
+        p.jailTurns = 1;
+        sound.womp();
+        vibrate([200, 80, 200]);
+        log(`${p.name} 被送進醒酒室（${reason}）`);
+        save();
+        renderAll();
+        await wait(300);
+      }
+
+      /* =========================================================
+       * 回合流程
+       * ========================================================= */
+      async function onRoll() {
+        if (busy || !S || S.phase !== 'playing' || isSheetOpen()) return;
+        busy = true;
+        sound.unlock();
+        keepScreenAwake();
+        renderCenter();
+        try {
+          await takeTurn();
+        } finally {
+          busy = false;
+          if (S && S.phase === 'playing') renderAll();
+        }
+      }
+
+      async function takeTurn() {
+        const pi = S.current;
+        const p = S.players[pi];
+
+        // 你出的小規則到你的回合就失效
+        if (S.rule && S.rule.by === pi) S.rule = null;
+
+        if (p.jailTurns > 0) {
+          const choice = await showSheet({
+            tone: 'info',
+            emoji: '🛌',
+            kicker: '醒酒室',
+            title: `${esc(p.name)} 還在醒酒室`,
+            body: '要當場乾一杯馬上出來，還是乖乖休息這一回合？',
+            actions: [
+              { label: '乾一杯，馬上出來 🍺', value: 'drink', variant: 'danger' },
+              { label: '休息一回合 😴', value: 'rest', variant: 'secondary' },
+            ],
+          });
+          p.jailTurns = 0;
+          if (choice === 'rest') {
+            log(`${p.name} 在醒酒室休息一回合`);
+            endTurn();
+            return;
+          }
+          addDrinks(pi, 10);
+          log(`${p.name} 乾一杯離開醒酒室`);
+          save();
+          renderAll();
+        }
+
+        const [d1, d2] = await rollDice();
+        log(`${p.name} 擲出 ${d1} + ${d2} = ${d1 + d2}${d1 === d2 ? '（一對！）' : ''}`);
+        renderCenter();
+        await moveSteps(pi, d1 + d2);
+
+        S.stage = 'landed';
+        S.pendingDoubles = d1 === d2;
+        save();
+        await finishLanding(pi);
+      }
+
+      async function finishLanding(pi) {
+        await resolveLanding(pi);
+        if (S.pendingDoubles) {
+          const p = S.players[pi];
+          const target = await pickPlayer({
+            emoji: '🎯',
+            kicker: '擲出一對',
+            title: `${esc(p.name)} 擲出一對！`,
+            body: '指定一人喝 1 口。',
+            exclude: [pi],
+          });
+          addDrinks(target, 1);
+          log(`${p.name} 擲出一對，指定 ${S.players[target].name} 喝 1 口`);
+          toast(`${S.players[target].name} 喝 1 口 🍺`);
+        }
+        endTurn();
+      }
+
+      function endTurn() {
+        S.stage = 'roll';
+        S.pendingDoubles = false;
+        S.current = nextIndex(S.current);
+        if (S.current === 0) S.round += 1;
+        if (S.maxRounds && S.round > S.maxRounds) {
+          endGame();
+          return;
+        }
+        save();
+        renderAll();
+      }
+
+      async function resolveLanding(pi) {
+        const p = S.players[pi];
+        const sq = SQUARES[p.pos];
+        switch (sq.type) {
+          case 'prop':
+            return landOnProperty(pi, p.pos);
+          case 'chance':
+          case 'fate':
+            return drawCard(pi, sq.type);
+          case 'party': {
+            const entries = S.players.map((_, i) => ({ pi: i, n: 1 }));
+            sound.fanfare();
+            await showSheet({
+              tone: 'good',
+              emoji: '🎉',
+              kicker: '續攤廣場',
+              title: '續攤啦！全場乾杯',
+              body: drinkListHTML(entries),
+              actions: [{ label: '乾杯！🍻', value: true, variant: 'primary' }],
+            });
+            applyGroupDrinks(entries, '續攤廣場');
+            return;
+          }
+          case 'gojail':
+            await showSheet({
+              tone: 'info',
+              emoji: '🚓',
+              kicker: '臨檢',
+              title: '被抓去醒酒室！',
+              body: `${chip(pi)} 下一回合要休息，或者乾一杯馬上出來。`,
+              actions: [{ label: '好啦 😵', value: true, variant: 'secondary' }],
+            });
+            return sendToJail(pi, '被抓去醒酒');
+          case 'jail':
+            toast('路過醒酒室，探頭看看 👀');
+            log(`${p.name} 路過醒酒室`);
+            return;
+          case 'start': {
+            const target = await pickPlayer({
+              emoji: '🚩',
+              kicker: '剛好停在起點',
+              title: `${esc(p.name)} 準時打卡！`,
+              body: '指定一人喝 1 口。',
+              exclude: [pi],
+            });
+            addDrinks(target, 1);
+            log(`${p.name} 停在起點，指定 ${S.players[target].name} 喝 1 口`);
+            save();
+            renderAll();
+            return;
+          }
+          default:
+            return;
+        }
+      }
+
+      function deedHTML(idx) {
+        const sq = SQUARES[idx];
+        const g = GROUPS[sq.group];
+        const own = S.props[idx];
+        const rows = sq.rent
+          .map((r, lv) => {
+            const active = own && own.level === lv;
+            return `<div class="flex items-center justify-between rounded-lg px-3 py-1.5 ${active ? 'bg-white/15 font-black text-white' : ''}">
+              <span>${LEVEL_MARKS[lv]} ${LEVEL_NAMES[lv]}</span><span>喝 ${formatDrinks(r)}${lv === 0 ? `<span class="text-gray-400">（整區 ${formatDrinks(r * 2)}）</span>` : ''}</span></div>`;
+          })
+          .join('');
+        const ownerLine = own
+          ? `<p class="border-t border-white/10 px-3 py-2 text-sm">地主：${chip(own.owner)}（${LEVEL_NAMES[own.level]}）</p>`
+          : '';
+        return `
+          <div class="mt-3 overflow-hidden rounded-2xl border bg-black/30 text-sm" style="border-color:${g.color}88">
+            <div class="flex justify-between px-3 py-2 text-xs font-bold text-white" style="background:${g.color}">
+              <span>${g.name}</span><span>售價 $${sq.price} · 加蓋 $${g.house}</span>
+            </div>
+            <div class="p-1.5 text-gray-200">${rows}</div>
+            ${ownerLine}
+          </div>`;
+      }
+
+      async function landOnProperty(pi, idx) {
+        const p = S.players[pi];
+        const sq = SQUARES[idx];
+        const g = GROUPS[sq.group];
+        const own = S.props[idx];
+
+        // 空地：買不買？
+        if (!own) {
+          const canBuy = p.money >= sq.price;
+          const choice = await showSheet({
+            emoji: sq.emoji,
+            kicker: `${g.name} · 空地`,
+            title: sq.name,
+            body: `${deedHTML(idx)}${canBuy ? '' : '<p class="mt-3 text-sm font-bold text-red-300">錢不夠，買不起 QQ</p>'}`,
+            actions: [
+              { label: `買下 ${money(sq.price)}（剩 ${money(Math.max(0, p.money - sq.price))}）`, value: 'buy', variant: 'primary', disabled: !canBuy },
+              { label: '不買', value: 'skip', variant: 'secondary' },
+            ],
+          });
+          if (choice === 'buy') {
+            p.money -= sq.price;
+            S.props[idx] = { owner: pi, level: 0 };
+            sound.coin();
+            log(`${p.name} 買下 ${sq.name}（-${money(sq.price)}）`);
+            if (ownsGroup(pi, sq.group)) toast(`${g.name}整區到手！空地罰酒加倍 🔥`);
+            save();
+            renderAll();
+          } else {
+            log(`${p.name} 沒有買 ${sq.name}`);
+          }
+          return;
+        }
+
+        // 自己的地：要不要加蓋？
+        if (own.owner === pi) {
+          if (own.level >= 3) {
+            toast(`${sq.name} 已經是最高級的酒店了 🏨`);
+            log(`${p.name} 回到自己的酒店 ${sq.name}`);
+            return;
+          }
+          const cost = g.house;
+          const canUp = p.money >= cost;
+          const choice = await showSheet({
+            tone: 'good',
+            emoji: sq.emoji,
+            kicker: '自己的地',
+            title: `回到 ${sq.name}`,
+            body: `要加蓋嗎？<b>${LEVEL_NAMES[own.level]} → ${LEVEL_NAMES[own.level + 1]}</b>，之後別人踩到要喝 <b class="text-amber-200">${formatDrinks(sq.rent[own.level + 1])}</b>。${deedHTML(idx)}`,
+            actions: [
+              { label: `加蓋 ${money(cost)}（剩 ${money(Math.max(0, p.money - cost))}）`, value: 'up', variant: 'primary', disabled: !canUp },
+              { label: '先不要', value: 'skip', variant: 'secondary' },
+            ],
+          });
+          if (choice === 'up') {
+            p.money -= cost;
+            own.level += 1;
+            sound.coin();
+            log(`${p.name} 把 ${sq.name} 蓋成${LEVEL_NAMES[own.level]}（-${money(cost)}）`);
+            save();
+            renderAll();
+          }
+          return;
+        }
+
+        // 別人的地：罰喝！
+        const owner = S.players[own.owner];
+        const n = rentOf(idx);
+        const doubled = own.level === 0 && ownsGroup(own.owner, sq.group);
+        sound.alarm();
+        vibrate([300, 100, 300]);
+        replayAnimation(els.flash, 'flash');
+        replayAnimation(els.boardWrap, 'shake');
+        await personalDrink(pi, n, {
+          emoji: sq.emoji,
+          kicker: `${esc(owner.name)} 的${LEVEL_NAMES[own.level]}`,
+          title: `踩到 ${esc(owner.name)} 的 ${sq.name}！`,
+          body: doubled ? `<p class="text-center text-sm text-red-200">🔥 ${esc(owner.name)} 擁有整個${g.name}，空地罰酒加倍！</p>` : '',
+          reason: `踩到 ${owner.name} 的 ${sq.name}`,
+        });
+      }
+
+      /* =========================================================
+       * 機會 / 命運
+       * ========================================================= */
+      async function drawCard(pi, type) {
+        const deck = type === 'chance' ? CHANCE_CARDS : FATE_CARDS;
+        if (!Array.isArray(S.decks[type]) || !S.decks[type].length) {
+          S.decks[type] = shuffle(deck.map((_, i) => i));
+        }
+        const card = deck[S.decks[type].shift()];
+        save();
+        sound.fanfare();
+        vibrate(40);
+        log(`${S.players[pi].name} 抽到${type === 'chance' ? '機會' : '命運'}：${card.title}`);
+        renderCenter();
+        await applyCard(pi, type, card);
+      }
+
+      function groupTargets(pi, who) {
+        const all = S.players.map((_, i) => i);
+        const maxBy = (fn) => {
+          const best = Math.max(...all.map(fn));
+          return all.filter((i) => fn(i) === best);
+        };
+        switch (who) {
+          case 'all':
+            return all;
+          case 'selfNext':
+            return [pi, nextIndex(pi)];
+          case 'neighbors':
+            return [...new Set([nextIndex(pi, -1), nextIndex(pi, 1)])].filter((i) => i !== pi);
+          case 'richest':
+            return maxBy((i) => S.players[i].money);
+          case 'mostLand': {
+            const list = maxBy(landCount);
+            return landCount(list[0]) > 0 ? list : [pi]; // 還沒人有地，就自己喝
+          }
+          case 'leastSelf': {
+            const others = all.filter((i) => i !== pi);
+            const least = Math.min(...others.map((i) => S.players[i].drinks));
+            return [pi, others.find((i) => S.players[i].drinks === least)];
+          }
+          default:
+            return [pi];
+        }
+      }
+
+      async function changeMoney(pi, amount, reason) {
+        const p = S.players[pi];
+        if (amount >= 0) {
+          p.money += amount;
+          sound.coin();
+          toast(`${p.name} +${money(amount)} 💰`);
+          log(`${p.name} 領 ${money(amount)}（${reason}）`);
+          save();
+          renderAll();
+          return;
+        }
+        const cost = -amount;
+        if (p.money >= cost) {
+          p.money -= cost;
+          sound.womp();
+          toast(`${p.name} -${money(cost)} 💸`);
+          log(`${p.name} 付 ${money(cost)}（${reason}）`);
+          save();
+          renderAll();
+          return;
+        }
+        // 錢不夠：付光再喝一口
+        const paid = p.money;
+        p.money = 0;
+        log(`${p.name} 錢不夠，付光 ${money(paid)}（${reason}）`);
+        save();
+        renderAll();
+        await personalDrink(pi, 1, {
+          emoji: '💸',
+          kicker: '錢不夠',
+          title: '付不出來，用喝的抵！',
+          body: `<p class="text-center text-sm">只付得出 ${money(paid)}，剩下的喝 1 口抵帳。</p>`,
+          reason: '錢不夠抵帳',
+        });
+      }
+
+      async function applyCard(pi, type, card) {
+        const p = S.players[pi];
+        const fx = card.fx;
+        const base = { card: type, title: card.title, body: esc(card.text) };
+        const ok = (label = '好！') => [{ label, value: true, variant: 'primary' }];
+
+        switch (fx.kind) {
+          case 'money':
+            await showSheet({ ...base, actions: ok() });
+            await changeMoney(pi, fx.amount, card.title);
+            if (fx.drink) {
+              addDrinks(pi, fx.drink);
+              log(`${p.name} 喝 ${formatDrinks(fx.drink)}（${card.title}）`);
+              save();
+              renderAll();
+            }
+            return;
+
+          case 'collect': {
+            await showSheet({ ...base, actions: ok('收紅包 🧧') });
+            let total = 0;
+            S.players.forEach((other, i) => {
+              if (i === pi) return;
+              const give = Math.min(fx.amount, other.money);
+              other.money -= give;
+              total += give;
+            });
+            p.money += total;
+            sound.coin();
+            toast(`${p.name} 收到 ${money(total)} 🧧`);
+            log(`${p.name} 收到紅包共 ${money(total)}`);
+            save();
+            renderAll();
+            return;
+          }
+
+          case 'move':
+            await showSheet({ ...base, actions: ok(fx.steps > 0 ? '前進 🏃' : '倒退 🔙') });
+            await moveSteps(pi, fx.steps);
+            return resolveLanding(pi);
+
+          case 'moveTo':
+            await showSheet({ ...base, actions: ok('出發 🚕') });
+            await moveSteps(pi, (fx.to - p.pos + BOARD_SIZE) % BOARD_SIZE);
+            return resolveLanding(pi);
+
+          case 'jail':
+            await showSheet({ ...base, actions: ok('好啦 😵') });
+            return sendToJail(pi, card.title);
+
+          case 'free':
+            await showSheet({ ...base, actions: ok('收下 🛡️') });
+            p.freeCards += 1;
+            sound.ding();
+            log(`${p.name} 獲得免喝卡`);
+            save();
+            renderAll();
+            return;
+
+          case 'rule':
+            await showSheet({ ...base, actions: ok('收到 🫡') });
+            S.rule = { by: pi, text: card.text };
+            save();
+            renderAll();
+            return;
+
+          case 'self': {
+            const choice = await showSheet({
+              ...base,
+              body: `${base.body}<p class="mt-3 text-center text-2xl font-black">${p.token}${esc(p.name)} 喝 ${formatDrinks(fx.n)}</p>`,
+              actions: drinkActions(pi, fx.n),
+            });
+            applyPersonalDrink(pi, fx.n, choice, card.title);
+            return;
+          }
+
+          case 'group': {
+            const entries = groupTargets(pi, fx.who).map((i) => ({ pi: i, n: fx.n }));
+            await showSheet({
+              ...base,
+              body: `${base.body}${drinkListHTML(entries)}`,
+              actions: ok('乾杯！🍻'),
+            });
+            applyGroupDrinks(entries, card.title);
+            return;
+          }
+
+          case 'pick': {
+            await showSheet({ ...base, actions: ok('選人 👉') });
+            if (fx.bonus) await changeMoney(pi, fx.bonus, card.title);
+            const target = await pickPlayer({ title: `要誰喝 ${formatDrinks(fx.n)}？`, exclude: [pi] });
+            const entries = [{ pi: target, n: fx.n }];
+            if (fx.withSelf) entries.unshift({ pi, n: fx.n });
+            applyGroupDrinks(entries, card.title);
+            toast(entries.map((e) => `${S.players[e.pi].name} 喝 ${formatDrinks(e.n)}`).join('、'));
+            return;
+          }
+
+          case 'challenge': {
+            const choice = await showSheet({
+              ...base,
+              actions: [
+                { label: '做到了 ✅', value: 'done', variant: 'good' },
+                { label: `做不到，喝 ${formatDrinks(fx.n)} 🍺`, value: 'drink', variant: 'danger' },
+              ],
+            });
+            if (choice === 'drink') {
+              addDrinks(pi, fx.n);
+              log(`${p.name} 挑戰失敗喝 ${formatDrinks(fx.n)}（${card.title}）`);
+            } else {
+              log(`${p.name} 完成挑戰：${card.title}`);
+              sound.ding();
+            }
+            save();
+            renderAll();
+            return;
+          }
+
+          case 'duel': {
+            await showSheet({ ...base, actions: ok('選對手 👉') });
+            const opp = await pickPlayer({ emoji: '✊', kicker: '猜拳', title: '要跟誰猜拳？', exclude: [pi] });
+            const loser = await showSheet({
+              tone: 'info',
+              emoji: '✌️',
+              kicker: '剪刀、石頭、布！',
+              title: '誰輸了？',
+              body: `${chip(pi)} VS ${chip(opp)}，輸的人喝 ${formatDrinks(fx.n)}。`,
+              actions: [pi, opp].map((i) => ({ label: `${S.players[i].token} ${esc(S.players[i].name)} 輸了`, value: i, color: S.players[i].color })),
+              columns: 2,
+            });
+            applyGroupDrinks([{ pi: loser, n: fx.n }], `${card.title}輸了`);
+            sound.alarm();
+            toast(`${S.players[loser].name} 喝 ${formatDrinks(fx.n)} 🍺`);
+            return;
+          }
+
+          case 'loser': {
+            const loser = await showSheet({
+              ...base,
+              body: `${base.body}<p class="mt-3 text-sm text-white/80">玩完之後，選出輸的人：</p>`,
+              actions: S.players.map((pl, i) => ({ label: `${pl.token} ${esc(pl.name)}`, value: i, color: pl.color })),
+              columns: 2,
+            });
+            applyGroupDrinks([{ pi: loser, n: fx.n }], `${card.title}輸了`);
+            sound.alarm();
+            toast(`${S.players[loser].name} 喝 ${formatDrinks(fx.n)} 🍺`);
+            return;
+          }
+
+          default:
+            await showSheet({ ...base, actions: ok() });
+        }
+      }
+
+      /* =========================================================
+       * 開局 / 結束
+       * ========================================================= */
+      function newGameState() {
+        return {
+          v: 1,
+          phase: 'playing',
+          players: Array.from({ length: setup.count }, (_, i) => ({
+            name: (setup.names[i] || '').trim() || `玩家${i + 1}`,
+            color: PLAYER_LOOKS[i].color,
+            token: PLAYER_LOOKS[i].token,
+            money: setup.startMoney,
+            pos: 0,
+            drinks: 0,
+            freeCards: 0,
+            jailTurns: 0,
+          })),
+          props: {},
+          current: 0,
+          round: 1,
+          maxRounds: setup.maxRounds,
+          decks: { chance: [], fate: [] },
+          stage: 'roll',
+          pendingDoubles: false,
+          lastDice: [5, 2],
+          rule: null,
+          log: [],
+        };
+      }
+
+      function enterGame() {
+        showScreen('game');
+        buildBoard();
+        buildTokens();
+        paintDie(0, S.lastDice[0]);
+        paintDie(1, S.lastDice[1]);
+        renderAll();
+        // 等版面排好再擺一次棋子
+        requestAnimationFrame(() => positionTokens());
+        keepScreenAwake();
+      }
+
+      function startNewGame() {
+        S = newGameState();
+        log(`遊戲開始！${S.players.length} 位玩家，每人起始資金 ${money(setup.startMoney)}`);
+        save();
+        sound.unlock();
+        sound.fanfare();
+        enterGame();
+      }
+
+      async function resumeGame() {
+        const saved = store.getJSON(SAVE_KEY);
+        if (!isValidSave(saved)) return;
+        S = saved;
+        sound.unlock();
+        enterGame();
+        // 上次在結算格子途中被關掉：把那一格重新結算一次
+        if (S.stage === 'landed') {
+          busy = true;
+          renderCenter();
+          try {
+            await finishLanding(S.current);
+          } finally {
+            busy = false;
+            if (S.phase === 'playing') renderAll();
+          }
+        }
+      }
+
+      function isValidSave(saved) {
+        return (
+          saved &&
+          saved.v === 1 &&
+          saved.phase === 'playing' &&
+          Array.isArray(saved.players) &&
+          saved.players.length >= MIN_PLAYERS &&
+          saved.players.length <= MAX_PLAYERS
+        );
+      }
+
+      function endGame() {
+        S.phase = 'ended';
+        store.remove(SAVE_KEY);
+        sound.fanfare();
+        renderEnd();
+        showScreen('end');
+      }
+
+      function renderEnd() {
+        const order = (fn) => S.players.map((_, i) => i).sort((a, b) => fn(b) - fn(a));
+        const medal = (k) => ['🥇', '🥈', '🥉'][k] || `${k + 1}.`;
+        const row = (pi, k, value) => `
+          <li class="flex items-center justify-between rounded-xl px-3 py-2 ${k === 0 ? 'bg-amber-400/20 ring-1 ring-amber-300/60' : 'bg-white/5'}">
+            <span class="flex items-center gap-2"><span class="w-6 text-center">${medal(k)}</span>${chip(pi)}</span>
+            <span class="font-black tabular-nums">${value}</span>
+          </li>`;
+        els.rankDrinks.innerHTML = order((i) => S.players[i].drinks)
+          .map((pi, k) => {
+            const n = S.players[pi].drinks;
+            return row(pi, k, n >= 5 ? `${formatDrinks(n)}（${n} 口）` : formatDrinks(n));
+          })
+          .join('');
+        els.rankAssets.innerHTML = order(assetsOf)
+          .map((pi, k) => row(pi, k, money(assetsOf(pi))))
+          .join('');
+        const totalDrinks = S.players.reduce((sum, p) => sum + p.drinks, 0);
+        els.endSub.textContent = `玩了 ${Math.min(S.round, S.maxRounds || S.round)} 回合，全場一共喝了 ${formatDrinks(totalDrinks)}`;
+      }
+
+      /* =========================================================
+       * 選單、格子說明
+       * ========================================================= */
+      async function onCellTap(idx) {
+        if (busy || isSheetOpen() || !S) return;
+        const sq = SQUARES[idx];
+        if (sq.type === 'prop') {
+          await showSheet({
+            emoji: sq.emoji,
+            kicker: S.props[idx] ? '地契' : '空地',
+            title: sq.name,
+            body: deedHTML(idx),
+            actions: [{ label: '關閉', value: null, variant: 'secondary' }],
+            dismissible: true,
+          });
+          return;
+        }
+        const INFO = {
+          start: '經過領 $200；剛好停在這裡，可以指定一人喝 1 口。',
+          chance: '抽一張機會卡：多半跟錢和移動有關。',
+          fate: '抽一張命運卡：多半是大家一起喝的小任務。',
+          jail: '被抓進來的人下一回合要休息，或乾一杯馬上出來。路過沒事。',
+          party: '停在這裡，全場各喝 1 口！',
+          gojail: '停在這裡會被抓去醒酒室。',
+        };
+        await showSheet({
+          emoji: sq.emoji,
+          kicker: '格子說明',
+          title: sq.name,
+          body: INFO[sq.type] || '',
+          actions: [{ label: '關閉', value: null, variant: 'secondary' }],
+          dismissible: true,
+        });
+      }
+
+      async function openMenu() {
+        if (busy || isSheetOpen() || !S) return;
+        const choice = await showSheet({
+          emoji: '☰',
+          kicker: '選單',
+          title: '暫停一下',
+          body: '',
+          actions: [
+            { label: '📜 事件紀錄', value: 'log', variant: 'secondary' },
+            { label: '📖 玩法說明', value: 'rules', variant: 'secondary' },
+            { label: '🏁 結束並結算', value: 'end', variant: 'secondary' },
+            { label: '🔄 放棄這局，重新設定', value: 'reset', variant: 'secondary' },
+            { label: '繼續玩', value: null, variant: 'primary' },
+          ],
+          dismissible: true,
+        });
+        if (choice === 'log') {
+          await showSheet({
+            emoji: '📜',
+            kicker: '事件紀錄',
+            title: '最近發生的事',
+            body: `<ol class="mt-1 flex flex-col gap-1 text-sm">${S.log.map((t) => `<li class="rounded-lg bg-white/5 px-3 py-1.5">${esc(t)}</li>`).join('')}</ol>`,
+            actions: [{ label: '關閉', value: null, variant: 'secondary' }],
+            dismissible: true,
+          });
+        } else if (choice === 'rules') {
+          await showSheet({ emoji: '📖', kicker: '玩法說明', title: '喝酒大富翁', body: RULES_HTML, actions: [{ label: '了解', value: null, variant: 'primary' }], dismissible: true });
+        } else if (choice === 'end') {
+          const sure = await showSheet({ emoji: '🏁', kicker: '結束', title: '現在就結算嗎？', body: '會直接進入排行榜，這局不能再繼續。', actions: [{ label: '結算！', value: true, variant: 'primary' }, { label: '再玩一下', value: false, variant: 'secondary' }], dismissible: true });
+          if (sure) endGame();
+        } else if (choice === 'reset') {
+          const sure = await showSheet({ emoji: '🔄', kicker: '重新設定', title: '放棄這一局？', body: '目前的進度會被清掉。', actions: [{ label: '放棄並重新設定', value: true, variant: 'danger' }, { label: '取消', value: false, variant: 'secondary' }], dismissible: true });
+          if (sure) {
+            store.remove(SAVE_KEY);
+            S = null;
+            renderSetup();
+            showScreen('setup');
+          }
+        }
+        if (S && S.phase === 'playing') renderCenter();
+      }
+
+      /* =========================================================
+       * 設定頁
+       * ========================================================= */
+      function renderSetup() {
+        els.countValue.textContent = setup.count;
+        els.countDec.disabled = setup.count <= MIN_PLAYERS;
+        els.countInc.disabled = setup.count >= MAX_PLAYERS;
+
+        els.nameList.innerHTML = Array.from({ length: setup.count }, (_, i) => {
+          const look = PLAYER_LOOKS[i];
+          return `
+            <label class="flex min-w-0 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-2 py-1.5" style="border-left:4px solid ${look.color}">
+              <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-white text-base" style="background:${look.color}" aria-hidden="true">${look.token}</span>
+              <input data-name="${i}" type="text" maxlength="6" autocomplete="off" enterkeyhint="done"
+                value="${esc(setup.names[i])}" placeholder="玩家${i + 1}" aria-label="玩家 ${i + 1} 名字"
+                class="min-w-0 flex-1 bg-transparent py-1 text-base font-bold text-white placeholder:text-gray-500 focus:outline-none" />
+            </label>`;
+        }).join('');
+
+        els.moneyOptions.innerHTML = MONEY_OPTIONS.map(
+          (m) => `<button type="button" data-money="${m}" aria-pressed="${m === setup.startMoney}" class="seg-btn rounded-xl border border-white/15 bg-white/5 py-2.5 font-black tabular-nums transition active:scale-95">${money(m)}</button>`
+        ).join('');
+        els.roundOptions.innerHTML = ROUND_OPTIONS.map(
+          (r) => `<button type="button" data-rounds="${r}" aria-pressed="${r === setup.maxRounds}" class="seg-btn rounded-xl border border-white/15 bg-white/5 py-2.5 font-black transition active:scale-95">${r ? `${r} 輪` : '不限'}</button>`
+        ).join('');
+
+        const saved = store.getJSON(SAVE_KEY);
+        if (isValidSave(saved)) {
+          els.resumeBtn.classList.remove('hidden');
+          els.resumeBtn.classList.add('flex');
+          els.resumeInfo.textContent = `${saved.players.map((p) => p.name).join('、')} · 第 ${saved.round} 回合`;
+        } else {
+          els.resumeBtn.classList.add('hidden');
+          els.resumeBtn.classList.remove('flex');
+        }
+      }
+
+      /* =========================================================
+       * 事件綁定 & 初始化
+       * ========================================================= */
+      els.countDec.addEventListener('click', () => {
+        setup.count = Math.max(MIN_PLAYERS, setup.count - 1);
+        saveSetup();
+        renderSetup();
+      });
+      els.countInc.addEventListener('click', () => {
+        setup.count = Math.min(MAX_PLAYERS, setup.count + 1);
+        saveSetup();
+        renderSetup();
+      });
+      els.nameList.addEventListener('input', (event) => {
+        const i = event.target.dataset.name;
+        if (i === undefined) return;
+        setup.names[Number(i)] = event.target.value;
+        saveSetup();
+      });
+      els.moneyOptions.addEventListener('click', (event) => {
+        const btn = event.target.closest('[data-money]');
+        if (!btn) return;
+        setup.startMoney = Number(btn.dataset.money);
+        saveSetup();
+        renderSetup();
+      });
+      els.roundOptions.addEventListener('click', (event) => {
+        const btn = event.target.closest('[data-rounds]');
+        if (!btn) return;
+        setup.maxRounds = Number(btn.dataset.rounds);
+        saveSetup();
+        renderSetup();
+      });
+
+      els.startBtn.addEventListener('click', async () => {
+        const saved = store.getJSON(SAVE_KEY);
+        if (isValidSave(saved)) {
+          const sure = await showSheet({
+            emoji: '🎲',
+            kicker: '開新局',
+            title: '要蓋掉上一局嗎？',
+            body: '你還有一局沒玩完，開新局會把它清掉。',
+            actions: [
+              { label: '開新局', value: true, variant: 'primary' },
+              { label: '取消', value: false, variant: 'secondary' },
+            ],
+            dismissible: true,
+          });
+          if (!sure) return;
+        }
+        startNewGame();
+      });
+      els.resumeBtn.addEventListener('click', resumeGame);
+      els.rollBtn.addEventListener('click', onRoll);
+      els.menuBtn.addEventListener('click', openMenu);
+      els.exitBtn.addEventListener('click', () => {
+        // 進度隨時都有存，直接回首頁就好
+        window.location.href = '../index.html';
+      });
+      els.againBtn.addEventListener('click', () => {
+        S = null;
+        renderSetup();
+        showScreen('setup');
+      });
+
+      if ('ResizeObserver' in window) {
+        new ResizeObserver(() => positionTokens()).observe(els.board);
+      } else {
+        window.addEventListener('resize', positionTokens);
+      }
+
+      document.getElementById('rules-setup').innerHTML = RULES_HTML;
+      Party.mountIcons();
+      document.querySelectorAll('[data-sound-toggle]').forEach((btn) => Party.bindSoundToggle(btn));
+      renderSetup();
+      showScreen('setup');
+
+      // 測試與除錯用
+      window.__monopoly = {
+        get state() {
+          return S;
+        },
+        SQUARES,
+        CHANCE_CARDS,
+        FATE_CARDS,
+      };
+    })();
+  </script>
+</body>
+</html>
