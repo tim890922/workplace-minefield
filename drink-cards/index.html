@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1f14" />
+  <meta name="description" content="酒令卡牌：輪流抽牌，每個點數對應一條喝酒規則，抽到第 4 張 K 的人喝光國王杯！" />
+  <title>酒令卡牌</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%83%8F%3C/text%3E%3C/svg%3E" />
+
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="../shared/party.css" />
+  <script src="../shared/party.js"></script>
+
+  <style>
+    :root {
+      --party-accent: #4ade80;
+      --party-accent-ink: #052e16;
+      --party-sheet-bg: #11261a;
+    }
+    html, body { background-color: #0f1f14; }
+    .bg-theme {
+      background:
+        radial-gradient(80% 50% at 50% 30%, rgba(34, 197, 94, 0.22), transparent 70%),
+        #0f1f14;
+    }
+    .big-card {
+      position: relative;
+      width: min(68vw, 250px);
+      aspect-ratio: 5 / 7;
+      border-radius: 20px;
+      background: linear-gradient(160deg, #ffffff, #f1f5f9);
+      color: #111827;
+      box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.85), inset 0 -4px 0 rgba(0, 0, 0, 0.08);
+    }
+    .big-card.red { color: #dc2626; }
+    .big-card .corner { position: absolute; display: flex; flex-direction: column; align-items: center; line-height: 1; font-weight: 900; }
+    .big-card .tl { top: 12px; left: 14px; }
+    .big-card .br { bottom: 12px; right: 14px; transform: rotate(180deg); }
+    .big-card .corner .r { font-size: clamp(26px, 8vw, 34px); }
+    .big-card .corner .s { font-size: clamp(20px, 6vw, 26px); }
+    .big-card .mid { position: absolute; inset: 18% 14%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; }
+    .card-back-big {
+      width: min(68vw, 250px);
+      aspect-ratio: 5 / 7;
+      border-radius: 20px;
+      border: 8px solid #fff;
+      background: repeating-linear-gradient(45deg, #15803d 0 10px, #166534 10px 20px);
+      box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.85);
+    }
+  </style>
+</head>
+
+<body class="bg-theme text-gray-100 antialiased">
+
+  <section id="setup-screen" class="page-shell mx-auto flex w-full max-w-md flex-col gap-4">
+    <header class="flex items-center justify-between gap-3">
+      <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <h1 class="flex-1 text-[1.7rem] font-black tracking-wide text-green-200">🃏 酒令卡牌</h1>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+    </header>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4 text-sm leading-relaxed text-gray-300">
+      桌子中間放一個空杯（國王杯）。大家<b class="text-green-200">輪流抽牌</b>，照牌上的規則喝。
+      <b class="text-red-300">抽到第 4 張 K 的人，要把國王杯喝光！</b>
+    </div>
+
+    <div id="roster" class="rounded-2xl border border-white/10 bg-black/25 p-4"></div>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-bold">規則</h2>
+        <button id="edit-rules" type="button" class="rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-sm font-bold transition active:scale-95">✏️ 自訂規則</button>
+      </div>
+      <ul id="rule-list" class="mt-2 flex flex-col gap-1 text-sm"></ul>
+    </div>
+
+    <button id="start-btn" type="button" class="party-btn-primary mt-auto w-full rounded-2xl px-4 py-4 text-lg font-black shadow-lg shadow-black/40 transition-transform active:scale-95">🃏 洗牌開始</button>
+    <p class="pb-1 text-center text-xs text-gray-500">飲酒過量，有害健康 · 喝酒不開車，開車不喝酒</p>
+  </section>
+
+  <section id="game-screen" data-shake class="page-shell mx-auto hidden w-full max-w-md flex-col gap-3">
+    <header class="flex items-center justify-between gap-2">
+      <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <div class="min-w-0 flex-1">
+        <h1 class="truncate text-xl font-black text-green-200">🃏 酒令卡牌</h1>
+        <p id="badge" class="text-xs text-gray-400"></p>
+      </div>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+      <button id="settings-btn" type="button" aria-label="設定" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="settings" data-icon-class="h-5 w-5"></span>
+      </button>
+    </header>
+
+    <p id="turn" class="rounded-2xl border border-white/10 bg-black/25 px-4 py-2.5 text-center text-base font-bold" aria-live="polite"></p>
+
+    <div class="flex flex-col items-center gap-3 py-1">
+      <div id="card-slot"></div>
+      <div id="rule-box" class="w-full rounded-2xl border border-green-300/30 bg-black/30 px-4 py-3 text-center">
+        <p id="rule-title" class="text-2xl font-black text-green-200"></p>
+        <p id="rule-desc" class="mt-1 text-[15px] leading-relaxed text-gray-200"></p>
+      </div>
+    </div>
+
+    <button id="draw-btn" type="button" class="party-btn-primary attention w-full rounded-2xl px-4 py-4 text-xl font-black shadow-lg shadow-black/40 transition enabled:active:scale-95 disabled:opacity-40">🃏 抽一張</button>
+
+    <section class="rounded-2xl border border-white/10 bg-black/25 p-3" aria-label="生效中">
+      <h2 class="text-xs font-bold tracking-widest text-green-200/70">生效中</h2>
+      <ul id="active" class="mt-1.5 flex flex-wrap gap-1.5 text-sm"></ul>
+    </section>
+  </section>
+
+  <script>
+    (() => {
+      'use strict';
+      const { store, shuffle, sound, wait, keepScreenAwake } = Party;
+      const esc = Party.escapeHTML;
+      const RULES_KEY = 'workplace-minefield:drink-cards:rules';
+      const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+      const SUITS = [
+        { s: '♠', red: false },
+        { s: '♥', red: true },
+        { s: '♦', red: true },
+        { s: '♣', red: false },
+      ];
+
+      // 預設規則（中性、不分性別）。key 是點數
+      const DEFAULT_RULES = {
+        A: { title: '🌊 瀑布', desc: '所有人一起開始喝，抽牌的人先停，下一位要等上一位停了才能停。' },
+        2: { title: '👉 指定', desc: '指定一個人喝一口。' },
+        3: { title: '🙋 自己', desc: '抽到的人自己喝一口。' },
+        4: { title: '👇 摸地板', desc: '所有人趕快摸地板，最後一個摸到的喝。' },
+        5: { title: '👍 拇指王', desc: '你是拇指王！之後你隨時把拇指放桌上，最後一個跟著放的人喝（直到下一張 5）。' },
+        6: { title: '🙌 舉手', desc: '所有人趕快舉手，最後一個舉手的喝。' },
+        7: { title: '👏 逢七拍手', desc: '從你開始輪流數數，遇到 7 或 7 的倍數要拍手不能說，錯的人喝。' },
+        8: { title: '🍻 酒伴', desc: '選一位酒伴，之後你喝他也要陪喝（直到下一張 8）。' },
+        9: { title: '🎵 押韻', desc: '你說一個詞，大家輪流說押韻的詞，接不下去的喝。' },
+        10: { title: '📚 分類', desc: '你出一個類別（例如啤酒品牌），大家輪流說，卡住或重複的喝。' },
+        J: { title: '📜 小規則', desc: '訂一條新規則（例如不能說「喝」），犯規的人喝，直到下一張 J。' },
+        Q: { title: '❓ 問題大師', desc: '直到下一張 Q，誰回答你問的問題就要喝。' },
+        K: { title: '👑 國王杯', desc: '倒一點自己的酒到中間的國王杯。抽到第 4 張 K 的人要喝光國王杯！' },
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const els = {
+        setup: $('setup-screen'),
+        game: $('game-screen'),
+        editRules: $('edit-rules'),
+        ruleList: $('rule-list'),
+        startBtn: $('start-btn'),
+        settingsBtn: $('settings-btn'),
+        badge: $('badge'),
+        turn: $('turn'),
+        cardSlot: $('card-slot'),
+        ruleTitle: $('rule-title'),
+        ruleDesc: $('rule-desc'),
+        drawBtn: $('draw-btn'),
+        active: $('active'),
+      };
+
+      let rules = loadRules();
+      const roster = Party.roster({ container: $('roster'), min: 2, max: 12, title: '抽牌順序' });
+      const S = { deck: [], card: null, players: [], turn: 0, kings: 0, active: {}, busy: false };
+
+      function loadRules() {
+        const saved = store.getJSON(RULES_KEY, {});
+        const out = {};
+        RANKS.forEach((r) => {
+          const s = saved && saved[r];
+          out[r] = s && typeof s.title === 'string' && typeof s.desc === 'string' ? { title: s.title, desc: s.desc } : { ...DEFAULT_RULES[r] };
+        });
+        return out;
+      }
+
+      function renderRuleList() {
+        els.ruleList.innerHTML = RANKS.map(
+          (r) => `<li class="flex gap-2"><span class="w-7 shrink-0 text-right font-black text-green-200">${r}</span><span class="min-w-0 flex-1 truncate"><b>${esc(rules[r].title)}</b> <span class="text-gray-400">${esc(rules[r].desc)}</span></span></li>`
+        ).join('');
+      }
+
+      function showScreen(name) {
+        els.setup.classList.toggle('hidden', name !== 'setup');
+        els.setup.classList.toggle('flex', name === 'setup');
+        els.game.classList.toggle('hidden', name !== 'game');
+        els.game.classList.toggle('flex', name === 'game');
+        window.scrollTo(0, 0);
+      }
+
+      function newDeck() {
+        const all = [];
+        SUITS.forEach((suit) => RANKS.forEach((rank) => all.push({ rank, s: suit.s, red: suit.red })));
+        S.deck = shuffle(all);
+        S.card = null;
+        S.kings = 0;
+        S.active = {};
+      }
+
+      const who = () => S.players[S.turn % S.players.length];
+
+      function cardHTML(c) {
+        return `
+          <div class="big-card flip-in ${c.red ? 'red' : ''}" aria-label="${c.s}${c.rank}">
+            <div class="corner tl"><span class="r">${c.rank}</span><span class="s">${c.s}</span></div>
+            <div class="mid"><span class="text-[clamp(56px,18vw,80px)] leading-none">${c.s}</span></div>
+            <div class="corner br"><span class="r">${c.rank}</span><span class="s">${c.s}</span></div>
+          </div>`;
+      }
+
+      function render() {
+        els.badge.textContent = `牌堆剩 ${S.deck.length} 張 · K 已出 ${S.kings} / 4`;
+        els.turn.innerHTML = S.deck.length ? `輪到 <b class="text-green-200">${esc(who())}</b> 抽牌` : '牌抽完了！';
+        if (S.card) {
+          els.cardSlot.innerHTML = cardHTML(S.card);
+          const rule = rules[S.card.rank];
+          els.ruleTitle.textContent = rule.title;
+          els.ruleDesc.textContent = rule.desc;
+        } else {
+          els.cardSlot.innerHTML = '<div class="card-back-big" aria-label="牌堆"></div>';
+          els.ruleTitle.textContent = '準備好了嗎？';
+          els.ruleDesc.textContent = '按「抽一張」翻開第一張牌。';
+        }
+        els.drawBtn.textContent = S.deck.length ? '🃏 抽一張' : '🔄 重新洗牌';
+        els.drawBtn.disabled = S.busy;
+
+        const chips = [];
+        if (S.active.thumb) chips.push(`👍 拇指王：${esc(S.active.thumb)}`);
+        if (S.active.mate) chips.push(`🍻 ${esc(S.active.mate)} 的酒伴`);
+        if (S.active.rule) chips.push(`📜 ${esc(S.active.rule)} 訂的小規則`);
+        if (S.active.quiz) chips.push(`❓ 問題大師：${esc(S.active.quiz)}`);
+        chips.push(`👑 國王杯：${S.kings} / 4`);
+        els.active.innerHTML = chips.map((c) => `<li class="rounded-full bg-white/10 px-2.5 py-1">${c}</li>`).join('');
+      }
+
+      async function draw() {
+        if (S.busy) return;
+        sound.unlock();
+        keepScreenAwake();
+        if (!S.deck.length) {
+          newDeck();
+          sound.fanfare();
+          render();
+          return;
+        }
+        S.busy = true;
+        const player = who();
+        S.card = S.deck.pop();
+        const r = S.card.rank;
+        if (r === '5') S.active.thumb = player;
+        if (r === '8') S.active.mate = player;
+        if (r === 'J') S.active.rule = player;
+        if (r === 'Q') S.active.quiz = player;
+        if (r === 'K') S.kings += 1;
+        sound.ding();
+        render();
+        S.turn += 1;
+
+        if (r === 'K' && S.kings === 4) {
+          await wait(500);
+          Party.drinkAlert(els.game);
+          await Party.sheet({
+            html: `
+              <div class="py-2 text-center">
+                <p class="text-6xl" aria-hidden="true">👑🍺</p>
+                <p class="mt-2 text-sm tracking-[0.3em] text-green-200/80">第 4 張 K</p>
+                <p class="mt-1 text-3xl font-black">${esc(player)} 喝光國王杯！</p>
+                <p class="mt-1 text-sm text-gray-400">這副牌的國王杯結束，下一張起重新累積</p>
+              </div>`,
+            actions: [{ label: '乾了！👑', value: true, variant: 'primary' }],
+          });
+          S.kings = 0;
+        } else if (r === 'A') {
+          sound.fanfare();
+        }
+        S.busy = false;
+        render();
+      }
+
+      async function editRules() {
+        const pending = Party.sheet({
+          html: `
+            <h2 class="text-2xl font-black">✏️ 自訂規則</h2>
+            <p class="mt-1 text-sm text-gray-400">改完按「儲存」，會記在這台手機上。</p>
+            <div class="mt-3 flex flex-col gap-3">
+              ${RANKS.map(
+                (r) => `
+                <div class="rounded-xl border border-white/10 bg-black/25 p-2.5">
+                  <label class="flex items-center gap-2"><span class="w-7 shrink-0 text-center text-lg font-black text-green-200">${r}</span>
+                    <input data-title="${r}" type="text" maxlength="12" value="${esc(rules[r].title)}" aria-label="${r} 的規則名稱"
+                      class="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/30 px-2 py-1.5 font-bold text-white focus:border-green-300 focus:outline-none" /></label>
+                  <textarea data-desc="${r}" rows="2" maxlength="80" aria-label="${r} 的規則說明"
+                    class="mt-1.5 w-full rounded-lg border border-white/15 bg-black/30 px-2 py-1.5 text-sm text-gray-100 focus:border-green-300 focus:outline-none">${esc(rules[r].desc)}</textarea>
+                </div>`
+              ).join('')}
+            </div>`,
+          actions: [
+            { label: '💾 儲存', value: 'save', variant: 'primary' },
+            { label: '↩ 恢復預設', value: 'reset', variant: 'secondary' },
+            { label: '取消', value: null, variant: 'secondary' },
+          ],
+        });
+        // 卡片關掉時內容會被清掉，所以先把輸入的值存起來
+        const draft = JSON.parse(JSON.stringify(rules));
+        const panel = document.getElementById('party-sheet');
+        const onInput = (e) => {
+          const t = e.target;
+          if (t.dataset.title) draft[t.dataset.title].title = t.value;
+          if (t.dataset.desc) draft[t.dataset.desc].desc = t.value;
+        };
+        panel.addEventListener('input', onInput);
+        const choice = await pending;
+        panel.removeEventListener('input', onInput);
+        if (choice === 'save') {
+          RANKS.forEach((r) => {
+            rules[r] = {
+              title: draft[r].title.trim() || DEFAULT_RULES[r].title,
+              desc: draft[r].desc.trim() || DEFAULT_RULES[r].desc,
+            };
+          });
+          store.setJSON(RULES_KEY, rules);
+        } else if (choice === 'reset') {
+          store.remove(RULES_KEY);
+          rules = loadRules();
+        }
+        renderRuleList();
+        if (S.card) render();
+      }
+
+      els.editRules.addEventListener('click', editRules);
+      els.startBtn.addEventListener('click', () => {
+        sound.unlock();
+        S.players = roster.names;
+        S.turn = 0;
+        newDeck();
+        showScreen('game');
+        render();
+      });
+      els.settingsBtn.addEventListener('click', () => {
+        if (!S.busy) showScreen('setup');
+      });
+      els.drawBtn.addEventListener('click', draw);
+
+      Party.mountIcons();
+      document.querySelectorAll('[data-sound-toggle]').forEach((b) => Party.bindSoundToggle(b));
+      renderRuleList();
+      showScreen('setup');
+
+      window.__cards = { get state() { return { ...S, rules }; } };
+    })();
+  </script>
+</body>
+</html>

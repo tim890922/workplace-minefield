@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1f0a05" />
+  <meta name="description" content="傳炸彈：手機就是炸彈，答完題目往下傳，爆炸時拿著手機的人喝！" />
+  <title>傳炸彈</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%A3%3C/text%3E%3C/svg%3E" />
+
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="../shared/party.css" />
+  <script src="../shared/party.js"></script>
+  <script src="data.js"></script>
+
+  <style>
+    :root {
+      --party-accent: #fb923c;
+      --party-accent-ink: #1f0a05;
+      --party-sheet-bg: #2b120a;
+    }
+    html, body { background-color: #1f0a05; }
+    .bg-theme {
+      background:
+        radial-gradient(70% 45% at 50% 30%, rgba(249, 115, 22, 0.22), transparent 70%),
+        #1f0a05;
+    }
+    #heat { transition: opacity 0.4s linear; }
+    .bomb-wrap { position: relative; width: clamp(150px, 46vw, 200px); aspect-ratio: 1 / 1; }
+    .bomb {
+      position: absolute;
+      inset: 12% 8% 0 12%;
+      border-radius: 999px;
+      background: radial-gradient(circle at 35% 30%, #6b7280, #1f2937 55%, #030712);
+      box-shadow: inset -10px -14px 0 rgba(0, 0, 0, 0.35), 0 18px 40px -10px rgba(0, 0, 0, 0.9);
+    }
+    .bomb::before {
+      content: '';
+      position: absolute;
+      top: -9%;
+      right: 14%;
+      width: 26%;
+      height: 18%;
+      border-radius: 6px;
+      background: linear-gradient(#9ca3af, #4b5563);
+      transform: rotate(35deg);
+    }
+    .spark {
+      position: absolute;
+      top: -2%;
+      right: 0;
+      font-size: clamp(30px, 9vw, 40px);
+      animation: flicker 0.18s steps(2) infinite;
+    }
+    @keyframes flicker { 50% { transform: scale(1.25) rotate(20deg); opacity: 0.75; } }
+    @keyframes thump { 0% { transform: scale(1); } 30% { transform: scale(1.08); } 100% { transform: scale(1); } }
+    .thump { animation: thump 0.18s ease-out; }
+    @keyframes boom-in { 0% { transform: scale(0.2); opacity: 0; } 60% { transform: scale(1.3); opacity: 1; } 100% { transform: scale(1); } }
+    .boom-in { animation: boom-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3); }
+    .seg-btn[aria-pressed="true"] { background: #fb923c; color: #1f0a05; border-color: #fb923c; }
+    @media (prefers-reduced-motion: reduce) { .spark, .thump, .boom-in { animation: none; } }
+  </style>
+</head>
+
+<body class="bg-theme text-gray-100 antialiased">
+  <div id="heat" class="pointer-events-none fixed inset-0 bg-red-600 opacity-0" aria-hidden="true"></div>
+
+  <section id="setup-screen" class="page-shell relative mx-auto flex w-full max-w-md flex-col gap-4">
+    <header class="flex items-center justify-between gap-3">
+      <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <h1 class="flex-1 text-[1.7rem] font-black tracking-wide text-orange-200">💣 傳炸彈</h1>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+    </header>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4 text-sm leading-relaxed text-gray-300">
+      <ul class="list-disc space-y-1 pl-5">
+        <li>手機就是<b class="text-orange-200">炸彈</b>！點燃引信後，拿到手機的人要說出一個符合題目的答案（不能重複）。</li>
+        <li>說完按「傳！」再交給旁邊的人。</li>
+        <li>炸彈什麼時候爆炸<b>沒人知道</b>，<b class="text-red-300">爆炸時拿著手機的人喝！</b></li>
+      </ul>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4">
+      <h2 class="text-base font-bold">引信長度</h2>
+      <div id="fuse-options" class="mt-2 grid grid-cols-3 gap-2"></div>
+      <label class="mt-4 flex items-center justify-between gap-3">
+        <span>
+          <span class="block text-base font-bold">顯示題目</span>
+          <span class="block text-xs text-gray-400">關掉就變成單純的燙手山芋</span>
+        </span>
+        <input id="show-prompt" type="checkbox" class="h-6 w-6 shrink-0 accent-orange-400" />
+      </label>
+    </div>
+
+    <button id="start-btn" type="button" class="party-btn-primary mt-auto w-full rounded-2xl px-4 py-4 text-lg font-black shadow-lg shadow-black/40 transition-transform active:scale-95">💣 拿出炸彈</button>
+    <p class="pb-1 text-center text-xs text-gray-500">傳手機時小心別摔到 · 飲酒過量，有害健康</p>
+  </section>
+
+  <section id="game-screen" data-shake class="app-shell relative mx-auto hidden w-full max-w-md flex-col gap-4">
+    <header class="flex items-center justify-between gap-2">
+      <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <h1 class="min-w-0 flex-1 truncate text-xl font-black text-orange-200">💣 傳炸彈</h1>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+      <button id="settings-btn" type="button" aria-label="設定" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="settings" data-icon-class="h-5 w-5"></span>
+      </button>
+    </header>
+
+    <div id="prompt-card" class="rounded-3xl border border-orange-300/30 bg-black/35 px-5 py-4 text-center">
+      <p class="text-xs font-bold tracking-[0.3em] text-orange-200/70">題目</p>
+      <p id="prompt" class="mt-1 text-[clamp(1.4rem,6.5vw,1.9rem)] font-black leading-snug text-white"></p>
+    </div>
+
+    <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-2">
+      <div id="bomb-wrap" class="bomb-wrap">
+        <div class="bomb"></div>
+        <span id="spark" class="spark hidden" aria-hidden="true">✨</span>
+        <span id="boom" class="boom-in absolute inset-0 hidden items-center justify-center text-[clamp(90px,28vw,130px)]" aria-hidden="true">💥</span>
+      </div>
+      <p id="status" class="text-center text-base font-bold text-orange-100" aria-live="polite"></p>
+      <p id="passes" class="text-sm text-gray-400"></p>
+    </div>
+
+    <div class="flex flex-col gap-2">
+      <button id="main-btn" type="button" class="party-btn-primary w-full rounded-2xl px-4 py-5 text-2xl font-black shadow-lg shadow-black/50 transition active:scale-95"></button>
+      <button id="change-btn" type="button" class="w-full rounded-2xl border border-white/15 bg-white/5 px-4 py-3 font-bold text-gray-200 transition active:scale-95">🔄 換一題</button>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      'use strict';
+      const { store, randomInt, sound, wait, vibrate, keepScreenAwake } = Party;
+      const PROMPTS = window.HOT_POTATO_DATA;
+      const SETUP_KEY = 'workplace-minefield:hot-potato:setup';
+      const FUSES = {
+        short: { label: '短', range: [10, 25] },
+        medium: { label: '中', range: [20, 40] },
+        long: { label: '長', range: [30, 60] },
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const els = {
+        setup: $('setup-screen'),
+        game: $('game-screen'),
+        fuseOptions: $('fuse-options'),
+        showPrompt: $('show-prompt'),
+        startBtn: $('start-btn'),
+        settingsBtn: $('settings-btn'),
+        promptCard: $('prompt-card'),
+        prompt: $('prompt'),
+        bombWrap: $('bomb-wrap'),
+        spark: $('spark'),
+        boom: $('boom'),
+        status: $('status'),
+        passes: $('passes'),
+        mainBtn: $('main-btn'),
+        changeBtn: $('change-btn'),
+        heat: $('heat'),
+      };
+
+      const saved = store.getJSON(SETUP_KEY, {});
+      const setup = { fuse: FUSES[saved.fuse] ? saved.fuse : 'medium', showPrompt: saved.showPrompt !== false };
+      const saveSetup = () => store.setJSON(SETUP_KEY, setup);
+      const deck = Party.deck('hot-potato', PROMPTS.length);
+
+      // phase：ready（還沒點燃）→ burning → boom
+      const S = { phase: 'ready', passes: 0, fuseMs: 0, startedAt: 0, prompt: '' };
+      let tickTimer = null;
+      let boomTimer = null;
+
+      function renderSetup() {
+        els.fuseOptions.innerHTML = Object.entries(FUSES)
+          .map(([id, f]) => `<button type="button" data-fuse="${id}" aria-pressed="${id === setup.fuse}" class="seg-btn rounded-xl border border-white/15 bg-white/5 py-2.5 font-black transition active:scale-95">${f.label}<span class="block text-[11px] font-normal opacity-75">${f.range[0]}–${f.range[1]} 秒</span></button>`)
+          .join('');
+        els.showPrompt.checked = setup.showPrompt;
+      }
+
+      function showScreen(name) {
+        els.setup.classList.toggle('hidden', name !== 'setup');
+        els.setup.classList.toggle('flex', name === 'setup');
+        els.game.classList.toggle('hidden', name !== 'game');
+        els.game.classList.toggle('flex', name === 'game');
+        window.scrollTo(0, 0);
+      }
+
+      function newPrompt() {
+        S.prompt = PROMPTS[deck.draw()];
+        els.prompt.textContent = S.prompt;
+        Party.replayAnimation(els.promptCard, 'pop');
+      }
+
+      function render() {
+        els.promptCard.classList.toggle('hidden', !setup.showPrompt);
+        els.spark.classList.toggle('hidden', S.phase !== 'burning');
+        els.boom.classList.toggle('hidden', S.phase !== 'boom');
+        els.boom.classList.toggle('flex', S.phase === 'boom');
+        els.passes.textContent = S.phase === 'ready' ? '' : `已經傳了 ${S.passes} 次`;
+        els.changeBtn.classList.toggle('hidden', !setup.showPrompt || S.phase === 'boom');
+        if (S.phase === 'ready') {
+          els.status.textContent = '準備好了就點燃引信，然後開始傳！';
+          els.mainBtn.textContent = '🔥 點燃引信';
+        } else if (S.phase === 'burning') {
+          els.status.textContent = '滋滋滋……快答完傳出去！';
+          els.mainBtn.textContent = '答完了，傳！👉';
+        } else {
+          els.status.textContent = '💥 BOOM！';
+          els.mainBtn.textContent = '💣 再來一顆';
+        }
+      }
+
+      const progress = () => Math.min(1, (performance.now() - S.startedAt) / S.fuseMs);
+
+      // 滴答聲：越接近爆炸越快
+      function tick() {
+        if (S.phase !== 'burning') return;
+        const p = progress();
+        sound.tick();
+        Party.replayAnimation(els.bombWrap, 'thump');
+        if (p > 0.7) vibrate(12);
+        els.heat.style.opacity = String(p * p * 0.35);
+        const interval = 820 - 700 * Math.pow(p, 1.4);
+        tickTimer = setTimeout(tick, Math.max(110, interval));
+      }
+
+      function ignite() {
+        const [min, max] = FUSES[setup.fuse].range;
+        S.fuseMs = (min + randomInt(max - min + 1)) * 1000;
+        S.startedAt = performance.now();
+        S.passes = 0;
+        S.phase = 'burning';
+        keepScreenAwake();
+        sound.unlock();
+        vibrate(40);
+        render();
+        tick();
+        boomTimer = setTimeout(explode, S.fuseMs);
+      }
+
+      async function explode() {
+        clearTimeout(tickTimer);
+        clearTimeout(boomTimer);
+        S.phase = 'boom';
+        els.heat.style.opacity = '0';
+        render();
+        Party.drinkAlert(els.game);
+        await wait(700);
+        const choice = await Party.sheet({
+          html: `
+            <div class="py-2 text-center">
+              <p class="text-6xl" aria-hidden="true">💥🍺</p>
+              <p class="mt-2 text-3xl font-black">拿著手機的人喝！</p>
+              <p class="mt-1 text-sm text-gray-400">這顆炸彈撐了 ${Math.round(S.fuseMs / 1000)} 秒，傳了 ${S.passes} 次</p>
+            </div>`,
+          actions: [
+            { label: '💣 再來一顆', value: 'again', variant: 'primary' },
+            { label: '回設定', value: 'setup', variant: 'secondary' },
+          ],
+        });
+        S.phase = 'ready';
+        if (choice === 'setup') {
+          showScreen('setup');
+          return;
+        }
+        newPrompt();
+        render();
+      }
+
+      function stop() {
+        clearTimeout(tickTimer);
+        clearTimeout(boomTimer);
+        els.heat.style.opacity = '0';
+        S.phase = 'ready';
+      }
+
+      els.mainBtn.addEventListener('click', () => {
+        if (S.phase === 'ready') {
+          ignite();
+        } else if (S.phase === 'burning') {
+          S.passes += 1;
+          sound.ding();
+          render();
+          Party.replayAnimation(els.mainBtn, 'pop');
+        }
+      });
+      els.changeBtn.addEventListener('click', () => {
+        if (S.phase !== 'boom') newPrompt();
+      });
+      els.fuseOptions.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-fuse]');
+        if (!btn) return;
+        setup.fuse = btn.dataset.fuse;
+        saveSetup();
+        renderSetup();
+      });
+      els.showPrompt.addEventListener('change', () => {
+        setup.showPrompt = els.showPrompt.checked;
+        saveSetup();
+      });
+      els.startBtn.addEventListener('click', () => {
+        sound.unlock();
+        stop();
+        newPrompt();
+        showScreen('game');
+        render();
+      });
+      els.settingsBtn.addEventListener('click', () => {
+        stop();
+        renderSetup();
+        showScreen('setup');
+      });
+
+      Party.mountIcons();
+      document.querySelectorAll('[data-sound-toggle]').forEach((b) => Party.bindSoundToggle(b));
+      renderSetup();
+      showScreen('setup');
+
+      window.__bomb = { get state() { return { ...S, progress: S.phase === 'burning' ? progress() : 0 }; } };
+    })();
+  </script>
+</body>
+</html>

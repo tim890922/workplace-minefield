@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#0a1a05" />
+  <meta name="description" content="快手搶按：燈變綠就搶按，最慢或偷按的人喝！2–4 人一台手機對戰。" />
+  <title>快手搶按</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9A%A1%3C/text%3E%3C/svg%3E" />
+
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="../shared/party.css" />
+  <script src="../shared/party.js"></script>
+
+  <style>
+    :root {
+      --party-accent: #a3e635;
+      --party-accent-ink: #1a2e05;
+      --party-sheet-bg: #13230a;
+    }
+    html, body { background-color: #0a1a05; }
+    .bg-theme {
+      background:
+        radial-gradient(70% 45% at 50% 0%, rgba(163, 230, 53, 0.2), transparent 70%),
+        #0a1a05;
+    }
+    #arena { position: fixed; inset: 0; display: grid; gap: 4px; background: #000; }
+    .zone {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: #1c1c1c; /* 舊瀏覽器不支援 color-mix 時的備案 */
+      background: color-mix(in srgb, var(--c) 28%, #0b0b0b);
+      transition: background 0.15s;
+    }
+    .zone.flip > .zone-inner { transform: rotate(180deg); }
+    .zone.tapped { background: #3f3f46; background: color-mix(in srgb, var(--c) 60%, #0b0b0b); }
+    .zone.loser { background: #b91c1c; }
+    .zone:active { filter: brightness(1.2); }
+    .zone-inner { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px; text-align: center; pointer-events: none; }
+    #light {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      z-index: 5;
+      width: clamp(118px, 36vw, 150px);
+      aspect-ratio: 1 / 1;
+      transform: translate(-50%, -50%);
+      border-radius: 999px;
+      border: 6px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 0 0 8px rgba(0, 0, 0, 0.55), 0 0 40px var(--glow, transparent);
+      background: var(--bg, #374151);
+      color: #fff;
+      font-weight: 900;
+      transition: background 0.08s, box-shadow 0.08s;
+    }
+    #light:disabled { cursor: default; }
+    .seg-btn[aria-pressed="true"] { background: #a3e635; color: #1a2e05; border-color: #a3e635; }
+  </style>
+</head>
+
+<body class="bg-theme text-gray-100 antialiased">
+
+  <section id="setup-screen" class="page-shell mx-auto flex w-full max-w-md flex-col gap-4">
+    <header class="flex items-center justify-between gap-3">
+      <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <h1 class="flex-1 text-[1.7rem] font-black tracking-wide text-lime-200">⚡ 快手搶按</h1>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+    </header>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4 text-sm leading-relaxed text-gray-300">
+      <ul class="list-disc space-y-1 pl-5">
+        <li>手機<b class="text-lime-200">平放桌上</b>，每個人負責一塊自己顏色的區域。</li>
+        <li>中間的燈<b class="text-lime-200">變綠</b>就用最快速度按自己的區域！</li>
+        <li><b class="text-red-300">最慢的人喝</b>；燈還沒綠就按，算<b class="text-red-300">偷按，直接喝</b>。</li>
+      </ul>
+    </div>
+
+    <div id="roster" class="rounded-2xl border border-white/10 bg-black/25 p-4"></div>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4">
+      <label class="flex items-center justify-between gap-3">
+        <span>
+          <span class="block text-base font-bold">假動作</span>
+          <span class="block text-xs text-gray-400">偶爾會先閃黃燈或藍燈，按下去就算偷按</span>
+        </span>
+        <input id="fake" type="checkbox" class="h-6 w-6 shrink-0 accent-lime-400" />
+      </label>
+    </div>
+
+    <button id="start-btn" type="button" class="party-btn-primary mt-auto w-full rounded-2xl px-4 py-4 text-lg font-black shadow-lg shadow-black/40 transition-transform active:scale-95">⚡ 開始對戰</button>
+    <p class="pb-1 text-center text-xs text-gray-500">按的時候別把手機打翻 · 飲酒過量，有害健康</p>
+  </section>
+
+  <section id="game-screen" class="hidden">
+    <div id="arena" class="no-touch-ui" data-shake></div>
+    <button id="light" type="button" class="no-touch-ui flex flex-col items-center justify-center text-center"></button>
+    <div class="fixed left-0 top-1/2 z-10 flex -translate-y-1/2 flex-col gap-2 pl-2">
+      <a href="../index.html" aria-label="回首頁" class="rounded-xl border border-white/20 bg-black/60 p-2 text-gray-200 backdrop-blur active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <button id="settings-btn" type="button" aria-label="設定" class="rounded-xl border border-white/20 bg-black/60 p-2 text-gray-200 backdrop-blur active:scale-90">
+        <span data-icon="settings" data-icon-class="h-5 w-5"></span>
+      </button>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      'use strict';
+      const { store, randomInt, sound, vibrate, keepScreenAwake } = Party;
+      const esc = Party.escapeHTML;
+      const SETUP_KEY = 'workplace-minefield:quick-tap:setup';
+      const GO_WINDOW = 2000; // 燈變綠後最多等 2 秒
+
+      const $ = (id) => document.getElementById(id);
+      const els = {
+        setup: $('setup-screen'),
+        game: $('game-screen'),
+        arena: $('arena'),
+        light: $('light'),
+        fake: $('fake'),
+        startBtn: $('start-btn'),
+        settingsBtn: $('settings-btn'),
+      };
+
+      const saved = store.getJSON(SETUP_KEY, {});
+      const setup = { fake: saved.fake === true };
+      const roster = Party.roster({ container: $('roster'), min: 2, max: 4, title: '玩家' });
+
+      // phase：idle → ready（紅燈，可能閃假動作）→ go（綠燈）→ done
+      const S = { phase: 'idle', players: [], times: [], drinks: [], early: null, losers: [], goAt: 0, fakeOn: false, round: 0 };
+      let timers = [];
+      let zones = [];
+
+      const clearTimers = () => {
+        timers.forEach(clearTimeout);
+        timers = [];
+      };
+      const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+
+      function layout(n) {
+        // 回傳 grid 設定與每一區要不要轉 180 度（上排朝向對面的人）
+        if (n === 2) return { cols: '1fr', rows: '1fr 1fr', areas: [['1 / 1 / 2 / 2', true], ['2 / 1 / 3 / 2', false]] };
+        if (n === 3) return { cols: '1fr 1fr', rows: '1fr 1fr', areas: [['1 / 1 / 2 / 3', true], ['2 / 1 / 3 / 2', false], ['2 / 2 / 3 / 3', false]] };
+        return { cols: '1fr 1fr', rows: '1fr 1fr', areas: [['1 / 1 / 2 / 2', true], ['1 / 2 / 2 / 3', true], ['2 / 1 / 3 / 2', false], ['2 / 2 / 3 / 3', false]] };
+      }
+
+      function buildArena() {
+        const n = S.players.length;
+        const l = layout(n);
+        els.arena.style.gridTemplateColumns = l.cols;
+        els.arena.style.gridTemplateRows = l.rows;
+        zones = S.players.map((name, i) => {
+          const z = document.createElement('div');
+          z.className = `zone ${l.areas[i][1] ? 'flip' : ''}`;
+          z.style.gridArea = l.areas[i][0];
+          z.style.setProperty('--c', Party.COLORS[i]);
+          z.setAttribute('role', 'button');
+          z.setAttribute('aria-label', `${name} 的按鈕區`);
+          z.dataset.zone = i;
+          z.innerHTML = `<div class="zone-inner">
+              <span class="text-2xl font-black" style="color:${Party.COLORS[i]}">${esc(name)}</span>
+              <span data-msg class="text-lg font-black text-white"></span>
+              <span data-drinks class="text-sm text-white/70"></span>
+            </div>`;
+          z.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            tap(i);
+          });
+          return z;
+        });
+        els.arena.replaceChildren(...zones);
+      }
+
+      function setLight(state) {
+        const LOOK = {
+          idle: { bg: '#374151', glow: 'transparent', html: `<span class="text-3xl">▶</span><span class="text-sm">${S.round ? '下一回合' : '點我開始'}</span>` },
+          ready: { bg: '#b91c1c', glow: 'rgba(239,68,68,0.7)', html: '<span class="text-2xl">準備…</span><span class="text-xs opacity-80">還不能按</span>' },
+          fakeY: { bg: '#eab308', glow: 'rgba(234,179,8,0.8)', html: '<span class="text-2xl">別按！</span>' },
+          fakeB: { bg: '#2563eb', glow: 'rgba(37,99,235,0.8)', html: '<span class="text-2xl">別按！</span>' },
+          go: { bg: '#16a34a', glow: 'rgba(34,197,94,0.95)', html: '<span class="text-4xl">按！</span>' },
+        }[state];
+        els.light.style.setProperty('--bg', LOOK.bg);
+        els.light.style.setProperty('--glow', LOOK.glow);
+        els.light.innerHTML = LOOK.html;
+        els.light.disabled = state !== 'idle';
+        els.light.setAttribute('aria-label', state === 'idle' ? (S.round ? '下一回合' : '開始') : state === 'go' ? '綠燈，快按' : '還不能按');
+      }
+
+      function renderZones() {
+        zones.forEach((z, i) => {
+          const t = S.times[i];
+          let msg = '';
+          if (S.phase === 'ready') msg = '等綠燈…';
+          else if (S.phase === 'go') msg = t == null ? '快按！' : `${Math.round(t)} ms`;
+          else if (S.phase === 'done') {
+            if (S.early === i) msg = '偷按！🍺 喝';
+            else if (S.losers.includes(i)) msg = t == null ? '沒按到！🍺 喝' : `${Math.round(t)} ms · 最慢 🍺 喝`;
+            else msg = t == null ? '' : `${Math.round(t)} ms ✅`;
+          } else msg = '按這裡';
+          z.querySelector('[data-msg]').textContent = msg;
+          z.querySelector('[data-drinks]').textContent = `🍺 ${S.drinks[i]}`;
+          z.classList.toggle('tapped', t != null && S.phase !== 'done');
+          z.classList.toggle('loser', S.phase === 'done' && (S.early === i || S.losers.includes(i)));
+        });
+      }
+
+      function startRound() {
+        clearTimers();
+        sound.unlock();
+        keepScreenAwake();
+        S.phase = 'ready';
+        S.times = S.players.map(() => null);
+        S.early = null;
+        S.losers = [];
+        S.round += 1;
+        setLight('ready');
+        renderZones();
+        const delay = 2000 + randomInt(4000);
+        if (setup.fake && randomInt(2) === 0 && delay > 2600) {
+          const at = 900 + randomInt(delay - 2200);
+          later(() => {
+            if (S.phase !== 'ready') return;
+            S.fakeOn = true;
+            setLight(randomInt(2) ? 'fakeY' : 'fakeB');
+            sound.tick();
+          }, at);
+          later(() => {
+            if (S.phase !== 'ready') return;
+            S.fakeOn = false;
+            setLight('ready');
+          }, at + 700);
+        }
+        later(() => {
+          if (S.phase !== 'ready') return;
+          S.phase = 'go';
+          S.goAt = performance.now();
+          setLight('go');
+          sound.ding();
+          vibrate(60);
+          renderZones();
+          later(finish, GO_WINDOW);
+        }, delay);
+      }
+
+      function tap(i) {
+        if (S.phase === 'ready') {
+          S.early = i;
+          finish();
+          return;
+        }
+        if (S.phase !== 'go' || S.times[i] != null) return;
+        S.times[i] = performance.now() - S.goAt;
+        sound.tick();
+        renderZones();
+        if (S.times.every((t) => t != null)) finish();
+      }
+
+      function finish() {
+        if (S.phase !== 'ready' && S.phase !== 'go') return;
+        clearTimers();
+        S.phase = 'done';
+        S.fakeOn = false;
+        if (S.early != null) {
+          S.losers = [S.early];
+        } else {
+          const missed = S.times.map((t, i) => (t == null ? i : -1)).filter((i) => i >= 0);
+          if (missed.length) S.losers = missed;
+          else {
+            const slowest = Math.max(...S.times);
+            S.losers = [S.times.indexOf(slowest)];
+          }
+        }
+        S.losers.forEach((i) => (S.drinks[i] += 1));
+        renderZones();
+        Party.drinkAlert(els.arena);
+        // 等一下再讓人按下一回合，避免連點
+        els.light.disabled = true;
+        setTimeout(() => setLight('idle'), 900);
+      }
+
+      els.light.addEventListener('click', () => {
+        if (S.phase === 'idle' || S.phase === 'done') startRound();
+      });
+      els.fake.addEventListener('change', () => {
+        setup.fake = els.fake.checked;
+        store.setJSON(SETUP_KEY, setup);
+      });
+      els.startBtn.addEventListener('click', () => {
+        S.players = roster.names;
+        S.drinks = S.players.map(() => 0);
+        S.times = S.players.map(() => null);
+        S.phase = 'idle';
+        S.round = 0;
+        buildArena();
+        setLight('idle');
+        renderZones();
+        els.setup.classList.add('hidden');
+        els.setup.classList.remove('flex');
+        els.game.classList.remove('hidden');
+      });
+      els.settingsBtn.addEventListener('click', () => {
+        clearTimers();
+        S.phase = 'idle';
+        els.game.classList.add('hidden');
+        els.setup.classList.remove('hidden');
+        els.setup.classList.add('flex');
+      });
+      els.arena.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      els.fake.checked = setup.fake;
+      Party.mountIcons();
+      document.querySelectorAll('[data-sound-toggle]').forEach((b) => Party.bindSoundToggle(b));
+
+      window.__quick = { get state() { return S; } };
+    })();
+  </script>
+</body>
+</html>

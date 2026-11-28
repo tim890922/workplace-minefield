@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#030712" />
+  <meta name="description" content="手指輪盤：大家同時把手指放上螢幕，倒數後隨機選中一根，被選中的人喝！" />
+  <title>手指輪盤</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%91%86%3C/text%3E%3C/svg%3E" />
+
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="../shared/party.css" />
+  <script src="../shared/party.js"></script>
+
+  <style>
+    :root {
+      --party-accent: #67e8f9;
+      --party-accent-ink: #083344;
+      --party-sheet-bg: #0b1d2a;
+    }
+    html, body { background-color: #030712; overflow: hidden; height: 100%; }
+    #arena {
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(60% 40% at 50% 50%, rgba(34, 211, 238, 0.12), transparent 70%),
+        #030712;
+    }
+    .finger {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 96px;
+      height: 96px;
+      margin: -48px 0 0 -48px;
+      pointer-events: none;
+      transition: opacity 0.35s, transform 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+    }
+    .finger .dot {
+      position: absolute;
+      inset: 14px;
+      border-radius: 999px;
+      background: var(--c);
+      box-shadow: 0 0 30px var(--c), 0 0 60px var(--c);
+      animation: breathe 1.2s ease-in-out infinite;
+    }
+    .finger svg { position: absolute; inset: 0; transform: rotate(-90deg); overflow: visible; }
+    .finger circle.ring { fill: none; stroke: var(--c); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 276; stroke-dashoffset: 276; opacity: 0.9; }
+    .finger.charging circle.ring { animation: charge var(--charge, 2s) linear forwards; }
+    .finger.lit .dot { transform: scale(1.35); filter: brightness(1.4); }
+    .finger.out { opacity: 0.12; transform: scale(0.6); }
+    .finger.chosen { transform: scale(1.7); z-index: 2; }
+    .finger.chosen .dot { animation: chosen-pulse 0.6s ease-in-out infinite; box-shadow: 0 0 0 6px #fff, 0 0 40px #fff; }
+    @keyframes breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(0.9); } }
+    @keyframes charge { to { stroke-dashoffset: 0; } }
+    @keyframes chosen-pulse { 0%, 100% { transform: scale(1.2); } 50% { transform: scale(1.45); } }
+    #fill {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      clip-path: circle(0 at 50% 50%);
+      transition: clip-path 0.9s cubic-bezier(0.5, 0, 0.2, 1);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .finger .dot, .finger.chosen .dot { animation: none; }
+    }
+  </style>
+</head>
+
+<body class="text-gray-100 antialiased">
+  <div id="arena" class="no-touch-ui" aria-label="把手指放在這裡"></div>
+  <div id="fill" aria-hidden="true"></div>
+
+  <!-- 中央提示 -->
+  <div id="hint" class="pointer-events-none fixed inset-0 flex flex-col items-center justify-center gap-3 px-8 text-center">
+    <p class="text-6xl" aria-hidden="true">👆</p>
+    <p id="hint-title" class="text-2xl font-black text-cyan-100"></p>
+    <p id="hint-sub" class="text-sm text-gray-400"></p>
+  </div>
+
+  <!-- 結果文字 -->
+  <div id="result" class="pointer-events-none fixed inset-x-0 top-[12%] hidden flex-col items-center gap-1 px-6 text-center" aria-live="assertive">
+    <p id="result-title" class="pop text-4xl font-black text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.7)]"></p>
+    <p id="result-sub" class="text-base font-bold text-white/90 drop-shadow"></p>
+  </div>
+
+  <!-- 上方工具列（不吃觸控以外的空間） -->
+  <header class="fixed inset-x-0 top-0 z-10 mx-auto flex max-w-md items-center justify-between gap-2 px-4" style="padding-top: max(14px, env(safe-area-inset-top))">
+    <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 backdrop-blur transition hover:text-white active:scale-90">
+      <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+    </a>
+    <h1 class="min-w-0 flex-1 truncate text-xl font-black text-cyan-200">👆 手指輪盤</h1>
+    <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 backdrop-blur transition hover:text-white active:scale-90"></button>
+    <button id="mode-btn" type="button" class="shrink-0 rounded-xl border border-cyan-300/40 bg-cyan-400/15 px-3 py-2 text-sm font-black text-cyan-100 backdrop-blur transition active:scale-90"></button>
+  </header>
+
+  <script>
+    (() => {
+      'use strict';
+      const { store, randomInt, shuffle, sound, wait, vibrate, keepScreenAwake } = Party;
+      const COLORS = Party.COLORS;
+      const MODE_KEY = 'workplace-minefield:finger-roulette:mode';
+      const STABLE_MS = 2000; // 手指都放好、2 秒沒有變動就開始抽
+
+      const MODES = {
+        one: { label: '選 1 人', pick: 1 },
+        two: { label: '選 2 人', pick: 2 },
+        three: { label: '選 3 人', pick: 3 },
+        team: { label: '分兩隊', pick: 0 },
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const els = {
+        arena: $('arena'),
+        fill: $('fill'),
+        hint: $('hint'),
+        hintTitle: $('hint-title'),
+        hintSub: $('hint-sub'),
+        result: $('result'),
+        resultTitle: $('result-title'),
+        resultSub: $('result-sub'),
+        modeBtn: $('mode-btn'),
+      };
+
+      let mode = MODES[store.get(MODE_KEY)] ? store.get(MODE_KEY) : 'one';
+      const fingers = new Map(); // pointerId → { x, y, el, color }
+      let phase = 'idle'; // idle | waiting | choosing | result
+      let stableTimer = null;
+      let chosen = [];
+      let losingTeam = null;
+
+      const needed = () => Math.max(2, MODES[mode].pick + 1);
+
+      function renderHint() {
+        const visible = phase === 'idle' || phase === 'waiting';
+        els.hint.classList.toggle('hidden', fingers.size > 0 || !visible);
+        els.hint.classList.toggle('flex', fingers.size === 0 && visible);
+        els.hintTitle.textContent = '大家把一根手指放在螢幕上';
+        els.hintSub.textContent = `${MODES[mode].label}${mode === 'team' ? '，輸的那隊喝' : '喝'} · 至少 ${needed()} 根手指 · 手指放好 2 秒後開始抽（iPhone 最多同時 5 根）`;
+        els.modeBtn.textContent = MODES[mode].label;
+      }
+
+      function nextColor() {
+        const used = new Set([...fingers.values()].map((f) => f.color));
+        return COLORS.find((c) => !used.has(c)) || COLORS[fingers.size % COLORS.length];
+      }
+
+      // 用 left/top 定位，transform 留給放大縮小的動畫
+      function place(f) {
+        f.el.style.left = `${f.x}px`;
+        f.el.style.top = `${f.y}px`;
+      }
+
+      function makeFinger(x, y) {
+        const color = nextColor();
+        const el = document.createElement('div');
+        el.className = 'finger';
+        el.style.setProperty('--c', color);
+        el.style.setProperty('--charge', `${STABLE_MS}ms`);
+        el.innerHTML = '<div class="dot"></div><svg viewBox="0 0 96 96"><circle class="ring" cx="48" cy="48" r="44"></circle></svg>';
+        document.body.appendChild(el);
+        const f = { x, y, el, color };
+        place(f);
+        Party.replayAnimation(el, 'pop');
+        return f;
+      }
+
+      // 有手指加入或離開：重新計時
+      function restartCharge() {
+        clearTimeout(stableTimer);
+        fingers.forEach((f) => {
+          f.el.classList.remove('charging');
+          void f.el.offsetWidth;
+        });
+        if (fingers.size >= needed()) {
+          phase = 'waiting';
+          fingers.forEach((f) => f.el.classList.add('charging'));
+          stableTimer = setTimeout(choose, STABLE_MS);
+        } else {
+          phase = 'idle';
+        }
+        renderHint();
+      }
+
+      function onDown(e) {
+        if (phase === 'choosing') return;
+        // 結果畫面時手指都已經放開了：再點一下就重來
+        if (phase === 'result') {
+          if (fingers.size) return;
+          reset();
+        }
+        e.preventDefault();
+        sound.unlock();
+        keepScreenAwake();
+        fingers.set(e.pointerId, makeFinger(e.clientX, e.clientY));
+        sound.tick();
+        vibrate(15);
+        restartCharge();
+      }
+
+      function onMove(e) {
+        const f = fingers.get(e.pointerId);
+        if (!f) return;
+        f.x = e.clientX;
+        f.y = e.clientY;
+        place(f);
+      }
+
+      function onUp(e) {
+        const f = fingers.get(e.pointerId);
+        if (!f) return;
+        fingers.delete(e.pointerId);
+        if (phase === 'result' || phase === 'choosing') {
+          // 結果出來之後手指放開：等全部放開就重置
+          f.el.style.opacity = '0';
+          setTimeout(() => f.el.remove(), 350);
+          if (phase === 'result' && fingers.size === 0) setTimeout(reset, 400);
+          return;
+        }
+        f.el.remove();
+        restartCharge();
+      }
+
+      async function choose() {
+        if (fingers.size < needed()) return;
+        phase = 'choosing';
+        const list = [...fingers.values()];
+        list.forEach((f) => f.el.classList.remove('charging'));
+
+        // 輪盤效果：亮燈在手指之間跳，越跳越慢
+        let delay = 60;
+        let k = randomInt(list.length);
+        const total = 14 + randomInt(list.length);
+        for (let step = 0; step < total; step += 1) {
+          list.forEach((f, i) => f.el.classList.toggle('lit', i === k % list.length));
+          sound.tick();
+          vibrate(8);
+          await wait(delay);
+          delay *= 1.13;
+          k += 1;
+        }
+        list.forEach((f) => f.el.classList.remove('lit'));
+
+        if (mode === 'team') {
+          const order = shuffle(list);
+          const half = Math.ceil(order.length / 2);
+          const teams = [order.slice(0, half), order.slice(half)];
+          const teamColors = ['#ef4444', '#3b82f6'];
+          teams.forEach((team, t) => team.forEach((f) => {
+            f.el.style.setProperty('--c', teamColors[t]);
+            f.team = t;
+          }));
+          await wait(900);
+          losingTeam = randomInt(2);
+          chosen = teams[losingTeam];
+          teams[1 - losingTeam].forEach((f) => f.el.classList.add('out'));
+          chosen.forEach((f) => f.el.classList.add('chosen'));
+          showResult(`${losingTeam === 0 ? '🔴 紅隊' : '🔵 藍隊'}喝！`, `${chosen.length} 個人一起乾杯 🍻`);
+        } else {
+          chosen = shuffle(list).slice(0, MODES[mode].pick);
+          list.forEach((f) => f.el.classList.add(chosen.includes(f) ? 'chosen' : 'out'));
+          if (chosen.length === 1) {
+            const f = chosen[0];
+            els.fill.style.background = f.color;
+            els.fill.style.transition = 'none';
+            els.fill.style.clipPath = `circle(0 at ${f.x}px ${f.y}px)`;
+            void els.fill.offsetWidth;
+            els.fill.style.transition = '';
+            els.fill.style.clipPath = `circle(150% at ${f.x}px ${f.y}px)`;
+          }
+          showResult(chosen.length === 1 ? '就是你！喝！🍺' : `這 ${chosen.length} 位喝！🍺`, '把手指放開就可以再玩一次');
+        }
+        phase = 'result';
+        Party.drinkAlert(els.arena);
+        if (!fingers.size) els.resultSub.textContent = '點一下螢幕再玩一次';
+      }
+
+      function showResult(title, sub) {
+        els.resultTitle.textContent = title;
+        els.resultSub.textContent = sub;
+        els.result.classList.remove('hidden');
+        els.result.classList.add('flex');
+        Party.replayAnimation(els.resultTitle, 'pop');
+      }
+
+      function reset() {
+        if (fingers.size) return;
+        document.querySelectorAll('.finger').forEach((el) => el.remove());
+        els.fill.style.transition = 'none';
+        els.fill.style.clipPath = 'circle(0 at 50% 50%)';
+        els.result.classList.add('hidden');
+        els.result.classList.remove('flex');
+        chosen = [];
+        losingTeam = null;
+        phase = 'idle';
+        renderHint();
+      }
+
+      els.arena.addEventListener('pointerdown', onDown);
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+      els.arena.addEventListener('contextmenu', (e) => e.preventDefault());
+      // iOS 有時候會把多指手勢當成縮放
+      document.addEventListener('gesturestart', (e) => e.preventDefault());
+
+      els.modeBtn.addEventListener('click', async () => {
+        if (phase === 'choosing') return;
+        const choice = await Party.sheet({
+          html: '<h2 class="text-2xl font-black">選擇模式</h2><p class="mt-1 text-sm text-gray-400">放上螢幕的手指要比被選的人數多至少 1 根。</p>',
+          actions: Object.entries(MODES).map(([id, m]) => ({
+            label: `${id === mode ? '✓ ' : ''}${m.label}${id === 'team' ? '（隨機分隊，輸的那隊喝）' : '喝'}`,
+            value: id,
+            variant: id === mode ? 'primary' : 'secondary',
+          })),
+          dismissible: true,
+        });
+        if (choice && MODES[choice]) {
+          mode = choice;
+          store.set(MODE_KEY, mode);
+          fingers.forEach((f) => f.el.remove());
+          fingers.clear();
+          reset();
+        }
+      });
+
+      Party.mountIcons();
+      document.querySelectorAll('[data-sound-toggle]').forEach((b) => Party.bindSoundToggle(b));
+      renderHint();
+
+      window.__finger = {
+        get state() {
+          return { phase, mode, fingers: fingers.size, chosen: chosen.map((f) => f.color), losingTeam };
+        },
+      };
+    })();
+  </script>
+</body>
+</html>

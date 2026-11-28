@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1a1033" />
+  <meta name="description" content="國王遊戲：輪流偷看身分，國王下令「3 號和 5 號喝交杯酒」！" />
+  <title>國王遊戲</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%91%91%3C/text%3E%3C/svg%3E" />
+
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="../shared/party.css" />
+  <script src="../shared/party.js"></script>
+  <script src="data.js"></script>
+
+  <style>
+    :root {
+      --party-accent: #fcd34d;
+      --party-accent-ink: #2e1065;
+      --party-sheet-bg: #241544;
+    }
+    html, body { background-color: #1a1033; }
+    .bg-theme {
+      background:
+        radial-gradient(70% 45% at 50% 0%, rgba(252, 211, 77, 0.2), transparent 70%),
+        radial-gradient(60% 40% at 50% 100%, rgba(139, 92, 246, 0.25), transparent 70%),
+        #1a1033;
+    }
+    .card-king { background: linear-gradient(150deg, #fde68a, #f59e0b 50%, #b45309); color: #2e1065; }
+    .card-king.adult { background: linear-gradient(150deg, #fda4af, #e11d48 50%, #881337); color: #fff; }
+  </style>
+</head>
+
+<body class="bg-theme text-gray-100 antialiased">
+
+  <section id="setup-screen" class="page-shell mx-auto flex w-full max-w-md flex-col gap-4">
+    <header class="flex items-center justify-between gap-3">
+      <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <h1 class="flex-1 text-[1.7rem] font-black tracking-wide text-amber-200">👑 國王遊戲</h1>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+    </header>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4 text-sm leading-relaxed text-gray-300">
+      <ol class="list-decimal space-y-1 pl-5">
+        <li>手機輪流傳，每個人<b class="text-amber-200">偷看自己的身分</b>：1 位國王，其他人拿到號碼。</li>
+        <li>國王現身，抽一道指令，例如「<b class="text-amber-200">2 號和 5 號喝交杯酒</b>」。</li>
+        <li>被點到號碼的人照做，<b class="text-red-300">不做就喝</b>。最後公布大家的號碼。</li>
+      </ol>
+    </div>
+
+    <div id="roster" class="rounded-2xl border border-white/10 bg-black/25 p-4"></div>
+
+    <div class="rounded-2xl border border-white/10 bg-black/25 p-4">
+      <h2 class="text-base font-bold">指令卡</h2>
+      <div id="mode-options" class="mt-2 grid grid-cols-2 gap-2"></div>
+    </div>
+
+    <button id="start-btn" type="button" class="party-btn-primary mt-auto w-full rounded-2xl px-4 py-4 text-lg font-black shadow-lg shadow-black/40 transition-transform active:scale-95">👑 開始</button>
+    <p class="pb-1 text-center text-xs text-gray-500">不想做的指令就喝酒代替 · 飲酒過量，有害健康</p>
+  </section>
+
+  <section id="game-screen" data-shake class="page-shell mx-auto hidden w-full max-w-md flex-col gap-4">
+    <header class="flex items-center justify-between gap-2">
+      <a href="../index.html" aria-label="回首頁" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="chevron-left" data-icon-class="h-5 w-5"></span>
+      </a>
+      <div class="min-w-0 flex-1">
+        <h1 class="truncate text-xl font-black text-amber-200">👑 國王遊戲</h1>
+        <p id="badge" class="text-xs text-gray-400"></p>
+      </div>
+      <button type="button" data-sound-toggle class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90"></button>
+      <button id="settings-btn" type="button" aria-label="設定" class="shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-gray-300 transition hover:text-white active:scale-90">
+        <span data-icon="settings" data-icon-class="h-5 w-5"></span>
+      </button>
+    </header>
+
+    <div id="stage" class="flex flex-1 flex-col justify-center gap-4"></div>
+  </section>
+
+  <script>
+    (() => {
+      'use strict';
+      const { store, shuffle, randomInt, sound, keepScreenAwake } = Party;
+      const esc = Party.escapeHTML;
+      const DATA = window.KINGS_DATA;
+      const SETUP_KEY = 'workplace-minefield:kings-game:setup';
+
+      const $ = (id) => document.getElementById(id);
+      const els = {
+        setup: $('setup-screen'),
+        game: $('game-screen'),
+        modeOptions: $('mode-options'),
+        startBtn: $('start-btn'),
+        settingsBtn: $('settings-btn'),
+        badge: $('badge'),
+        stage: $('stage'),
+      };
+
+      const saved = store.getJSON(SETUP_KEY, {});
+      const setup = { mode: saved.mode === 'adult' ? 'adult' : 'normal' };
+      const roster = Party.roster({ container: $('roster'), min: 3, max: 12, title: '玩家' });
+      const decks = { normal: Party.deck('kings.normal', DATA.normal.length), adult: Party.deck('kings.adult', DATA.adult.length) };
+
+      // stage：deal（發身分）→ king（國王現身）→ command（指令）→ reveal（公布）
+      const S = { players: [], roles: [], round: 0, stage: 'deal', command: '', template: '' };
+
+      const slots = (tpl) => (tpl.match(/\{[abc]\}/g) || []).filter((v, i, a) => a.indexOf(v) === i).length;
+
+      function renderSetup() {
+        const opts = [
+          { id: 'normal', emoji: '😇', name: '一般', sub: `${DATA.normal.length} 道指令` },
+          { id: 'adult', emoji: '🔞', name: '18 禁', sub: `${DATA.adult.length} 道，曖昧與肢體接觸` },
+        ];
+        els.modeOptions.innerHTML = opts
+          .map((o) => {
+            const on = o.id === setup.mode;
+            return `<button type="button" data-mode="${o.id}" aria-pressed="${on}" class="rounded-2xl border-2 px-3 py-3 text-left transition active:scale-95 ${on ? (o.id === 'adult' ? 'border-rose-400 bg-rose-500/25' : 'border-amber-300 bg-amber-400/20') : 'border-white/10 bg-white/5 text-gray-300'}">
+              <span class="block text-2xl" aria-hidden="true">${o.emoji}</span>
+              <span class="block text-base font-black">${o.name}</span>
+              <span class="block text-xs opacity-75">${o.sub}</span>
+            </button>`;
+          })
+          .join('');
+      }
+
+      function showScreen(name) {
+        els.setup.classList.toggle('hidden', name !== 'setup');
+        els.setup.classList.toggle('flex', name === 'setup');
+        els.game.classList.toggle('hidden', name !== 'game');
+        els.game.classList.toggle('flex', name === 'game');
+        window.scrollTo(0, 0);
+      }
+
+      // 洗身分：1 位國王，其他人 1 ~ N-1 號
+      function deal() {
+        S.round += 1;
+        const kingIdx = randomInt(S.players.length);
+        const numbers = shuffle(Array.from({ length: S.players.length - 1 }, (_, i) => i + 1));
+        S.roles = S.players.map((name, i) => ({ name, role: i === kingIdx ? 'king' : numbers.pop() }));
+        S.stage = 'deal';
+        render();
+      }
+
+      function drawCommand() {
+        const max = S.players.length - 1;
+        const list = DATA[setup.mode];
+        let tpl = '';
+        for (let k = 0; k < 30; k += 1) {
+          tpl = list[decks[setup.mode].draw()];
+          if (slots(tpl) <= max) break;
+        }
+        S.template = tpl;
+        const nums = shuffle(Array.from({ length: max }, (_, i) => i + 1));
+        const map = { '{a}': nums[0], '{b}': nums[1], '{c}': nums[2] };
+        S.command = tpl.replace(/\{[abc]\}/g, (m) => map[m]);
+      }
+
+      function render() {
+        els.badge.textContent = `第 ${S.round} 輪 · ${S.players.length} 人 · ${setup.mode === 'adult' ? '🔞 18 禁' : '😇 一般'}`;
+        if (S.stage === 'deal') {
+          els.stage.innerHTML = `
+            <div class="text-center">
+              <p class="text-7xl" aria-hidden="true">🃏</p>
+              <h2 class="mt-3 text-3xl font-black">第 ${S.round} 輪：發身分</h2>
+              <p class="mt-2 text-gray-300">1 位國王、其他人拿到 1～${S.players.length - 1} 號。<br />手機從 <b class="text-amber-200">${esc(S.players[0])}</b> 開始輪流傳。</p>
+            </div>
+            <button type="button" data-act="peek" class="party-btn-primary w-full rounded-2xl px-4 py-4 text-lg font-black shadow-lg transition active:scale-95">📱 開始輪流偷看身分</button>`;
+        } else if (S.stage === 'king') {
+          els.stage.innerHTML = `
+            <div class="text-center">
+              <p class="pop text-8xl" aria-hidden="true">👑</p>
+              <h2 class="mt-3 text-3xl font-black text-amber-200">國王請現身！</h2>
+              <p class="mt-2 text-gray-300">大家都看完了。國王大聲說「我是國王」，<br />拿起手機抽一道指令。</p>
+            </div>
+            <button type="button" data-act="command" class="party-btn-primary attention w-full rounded-2xl px-4 py-4 text-lg font-black shadow-lg transition active:scale-95">👑 我是國王，抽指令</button>`;
+        } else if (S.stage === 'command') {
+          els.stage.innerHTML = `
+            <div class="card-king ${setup.mode === 'adult' ? 'adult' : ''} flip-in rounded-[2rem] p-6 shadow-2xl ring-1 ring-white/40">
+              <p class="text-sm font-black tracking-[0.3em] opacity-75">👑 國王命令</p>
+              <p id="command" class="mt-4 text-[clamp(1.7rem,8vw,2.3rem)] font-black leading-snug">${esc(S.command)}</p>
+              <p class="mt-4 text-sm font-bold opacity-75">被點到的人照做，不做就喝！</p>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" data-act="redraw" class="rounded-2xl border border-white/15 bg-white/5 px-3 py-3 font-bold text-gray-100 transition active:scale-95">🔄 換一張</button>
+              <button type="button" data-act="custom" class="rounded-2xl border border-white/15 bg-white/5 px-3 py-3 font-bold text-gray-100 transition active:scale-95">✏️ 自己出題</button>
+            </div>
+            <button type="button" data-act="reveal" class="party-btn-primary w-full rounded-2xl px-4 py-4 text-lg font-black shadow-lg transition active:scale-95">✅ 執行完畢，公布身分</button>`;
+        } else {
+          const sorted = [...S.roles].sort((x, y) => (x.role === 'king' ? -1 : y.role === 'king' ? 1 : x.role - y.role));
+          els.stage.innerHTML = `
+            <div class="rounded-3xl border border-white/10 bg-black/30 p-4">
+              <h2 class="text-center text-2xl font-black">🎭 公布身分</h2>
+              <ul id="reveal-list" class="mt-3 flex flex-col gap-1.5">
+                ${sorted
+                  .map(
+                    (r) => `<li class="flex items-center justify-between rounded-xl px-3 py-2 ${r.role === 'king' ? 'bg-amber-400/25 ring-1 ring-amber-300/70' : 'bg-white/5'}">
+                      <span class="font-bold">${esc(r.name)}</span>
+                      <span class="text-lg font-black ${r.role === 'king' ? 'text-amber-200' : 'text-white'}">${r.role === 'king' ? '👑 國王' : `${r.role} 號`}</span>
+                    </li>`
+                  )
+                  .join('')}
+              </ul>
+            </div>
+            <button type="button" data-act="next" class="party-btn-primary w-full rounded-2xl px-4 py-4 text-lg font-black shadow-lg transition active:scale-95">下一輪 →</button>`;
+        }
+      }
+
+      async function act(name) {
+        sound.unlock();
+        keepScreenAwake();
+        if (name === 'peek') {
+          await Party.peek({
+            players: S.roles.map((r) => r.name),
+            title: `第 ${S.round} 輪身分`,
+            render: (i) => {
+              const r = S.roles[i];
+              return r.role === 'king'
+                ? '<p class="text-7xl">👑</p><p class="mt-2 text-3xl font-black text-amber-300">你是國王！</p><p class="mt-1 text-sm text-gray-300">等大家看完再現身</p>'
+                : `<p class="text-sm tracking-[0.3em] text-gray-300">你的號碼</p><p class="text-8xl font-black text-white">${r.role}</p><p class="mt-1 text-sm text-gray-300">記好了，別說出來</p>`;
+            },
+          });
+          S.stage = 'king';
+          sound.fanfare();
+        } else if (name === 'command' || name === 'redraw') {
+          drawCommand();
+          S.stage = 'command';
+          sound.fanfare();
+          Party.vibrate([60, 40, 60]);
+        } else if (name === 'custom') {
+          let text = '';
+          const pending = Party.sheet({
+            html: `
+              <h2 class="text-2xl font-black">✏️ 國王自己出題</h2>
+              <p class="mt-1 text-sm text-gray-400">例如「2 號幫 4 號按摩肩膀」</p>
+              <input data-custom type="text" maxlength="60" enterkeyhint="done" placeholder="輸入指令…" aria-label="自訂指令"
+                class="mt-3 w-full rounded-xl border border-white/20 bg-black/30 px-3 py-3 text-lg font-bold text-white placeholder:text-gray-500 focus:border-amber-300 focus:outline-none" />`,
+            actions: [
+              { label: '下令！', value: true, variant: 'primary' },
+              { label: '取消', value: false, variant: 'secondary' },
+            ],
+            dismissible: true,
+          });
+          const input = document.querySelector('#party-sheet [data-custom]');
+          input.addEventListener('input', () => (text = input.value));
+          input.focus();
+          const ok = await pending;
+          if (ok && text.trim()) {
+            S.command = text.trim();
+            S.template = '';
+          }
+        } else if (name === 'reveal') {
+          S.stage = 'reveal';
+          sound.ding();
+        } else if (name === 'next') {
+          deal();
+          return;
+        }
+        render();
+      }
+
+      els.stage.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-act]');
+        if (btn) act(btn.dataset.act);
+      });
+      els.modeOptions.addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-mode]');
+        if (!btn || btn.dataset.mode === setup.mode) return;
+        if (btn.dataset.mode === 'adult' && !(await Party.adultGate())) return;
+        setup.mode = btn.dataset.mode;
+        store.setJSON(SETUP_KEY, setup);
+        renderSetup();
+      });
+      els.startBtn.addEventListener('click', () => {
+        sound.unlock();
+        S.players = roster.names;
+        S.round = 0;
+        showScreen('game');
+        deal();
+      });
+      els.settingsBtn.addEventListener('click', () => showScreen('setup'));
+
+      Party.mountIcons();
+      document.querySelectorAll('[data-sound-toggle]').forEach((b) => Party.bindSoundToggle(b));
+      renderSetup();
+      showScreen('setup');
+
+      window.__kings = { get state() { return { ...S, mode: setup.mode }; } };
+    })();
+  </script>
+</body>
+</html>
