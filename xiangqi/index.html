@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1c0f0a" />
+  <meta name="description" content="象棋：兩人同一台手機或平板對戰，完整規則（蹩馬腳、塞象眼、炮打隔子、王不見王），被吃子照棋子價值罰喝。" />
+  <title>象棋</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%23f3d9a4' stroke='%23b91c1c' stroke-width='6'/%3E%3Ctext x='50' y='68' font-size='52' text-anchor='middle' fill='%23b91c1c' font-weight='bold'%3E%E5%B8%A5%3C/text%3E%3C/svg%3E" />
+
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="../shared/party.css" />
+  <link rel="stylesheet" href="../shared/board-game.css" />
+  <script src="../shared/party.js"></script>
+  <script src="../shared/board-game.js"></script>
+
+  <style>
+    :root {
+      --party-accent: #f87171;
+      --party-accent-ink: #1c0505;
+      --party-sheet-bg: #2a1510;
+      --board-aspect: 0.9; /* 9 × 10 個交叉點 */
+    }
+    html, body { background-color: #1c0f0a; }
+    .bg-theme {
+      background:
+        radial-gradient(70% 50% at 50% 30%, rgba(220, 38, 38, 0.2), transparent 70%),
+        #1c0f0a;
+    }
+    #bg-board {
+      border-radius: 12px;
+      background: linear-gradient(135deg, #ecc98a, #ddb06a 60%, #e6bf7c);
+      box-shadow: 0 0 0 6px #6b3a17, 0 0 0 8px #8a5226, 0 20px 40px -12px rgba(0, 0, 0, 0.9);
+    }
+    #bg-board svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .xq-cell { width: calc(100% / 9); height: 10%; }
+    .xq-pc {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 88%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #fff7e6, #f3dcae 60%, #d9b77a);
+      box-shadow: 0 3px 0 #9a6b33, 0 5px 8px rgba(0, 0, 0, 0.45);
+      font-family: "Kaiti TC", "STKaiti", "BiauKai", "DFKai-SB", "KaiTi", "Noto Serif TC", "Songti TC", serif;
+      font-weight: 900;
+      font-size: min(5.6vw, 2.5vh, 1.7rem);
+      line-height: 1;
+      pointer-events: none;
+      transition: transform 0.15s;
+    }
+    @media (min-width: 640px) { .xq-pc { font-size: min(3.6vw, 3vh, 1.9rem); } }
+    .xq-pc::before { content: ''; position: absolute; inset: 7%; border-radius: 50%; border: 1.5px solid currentColor; opacity: 0.75; }
+    .xq-pc.red { color: #c81e1e; }
+    .xq-pc.black { color: #111827; }
+    .xq-pc.rot { transform: rotate(180deg); }
+    .bg-cell.sel .xq-pc { transform: translateY(-4px) scale(1.08); box-shadow: 0 0 0 3px #22c55e, 0 8px 12px rgba(0, 0, 0, 0.5); }
+    .bg-cell.sel .xq-pc.rot { transform: rotate(180deg) translateY(4px) scale(1.08); }
+    .bg-cell.last .xq-pc { box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.9), 0 5px 8px rgba(0, 0, 0, 0.45); }
+    .bg-cell.check .xq-pc { box-shadow: 0 0 0 3px #ef4444, 0 0 18px 4px rgba(239, 68, 68, 0.8); }
+    .xq-last { position: absolute; inset: 8%; border: 2px dashed rgba(37, 99, 235, 0.85); border-radius: 50%; pointer-events: none; }
+    .xq-mark { position: absolute; width: 26%; aspect-ratio: 1; border-radius: 50%; background: rgba(37, 99, 235, 0.55); pointer-events: none; }
+    .xq-cap { font-family: "Kaiti TC", "STKaiti", "BiauKai", "DFKai-SB", "KaiTi", "Noto Serif TC", serif; font-weight: 900; }
+    @media (hover: hover) {
+      .bg-cell:hover .xq-pc { filter: brightness(1.06); }
+    }
+  </style>
+</head>
+
+<body class="bg-theme text-gray-100 antialiased">
+  <script>
+    (() => {
+      'use strict';
+
+      /* ================= 規則引擎 =================
+       * 9 欄 × 10 列，index = row * 9 + col，row 0 在上方（黑方底線）
+       * 大寫 = 紅（side 0，先手，在下方），小寫 = 黑（side 1）
+       * K 帥 A 仕 B 相 N 傌 R 俥 C 炮 P 兵
+       */
+      const COLS = 9;
+      const ROWS = 10;
+      const CHAR = { K: '帥', A: '仕', B: '相', N: '傌', R: '俥', C: '炮', P: '兵', k: '將', a: '士', b: '象', n: '馬', r: '車', c: '砲', p: '卒' };
+      const VALUE = { p: 1, a: 2, b: 2, n: 3, c: 3, r: 4, k: 0 };
+      const RED_NUM = '一二三四五六七八九';
+      const BLACK_NUM = '１２３４５６７８９';
+
+      const sideOf = (p) => (p === p.toUpperCase() ? 0 : 1);
+      const rc = (i) => [Math.floor(i / COLS), i % COLS];
+      const idx = (r, c) => r * COLS + c;
+      const onBoard = (r, c) => r >= 0 && r < ROWS && c >= 0 && c < COLS;
+      const inPalace = (r, c, side) => c >= 3 && c <= 5 && (side === 0 ? r >= 7 : r <= 2);
+      const ownHalf = (r, side) => (side === 0 ? r >= 5 : r <= 4);
+
+      function initialState() {
+        const b = Array(COLS * ROWS).fill('');
+        'rnbakabnr'.split('').forEach((p, c) => {
+          b[idx(0, c)] = p;
+          b[idx(9, c)] = p.toUpperCase();
+        });
+        [1, 7].forEach((c) => {
+          b[idx(2, c)] = 'c';
+          b[idx(7, c)] = 'C';
+        });
+        [0, 2, 4, 6, 8].forEach((c) => {
+          b[idx(3, c)] = 'p';
+          b[idx(6, c)] = 'P';
+        });
+        return { b, turn: 0, last: null, captured: [[], []], quiet: 0 };
+      }
+
+      const ORTH = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+      const DIAG = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+
+      // 不管輪到誰，列出 from 這顆棋子的走法（不檢查送將）
+      function pseudoMoves(b, from) {
+        const p = b[from];
+        if (!p) return [];
+        const side = sideOf(p);
+        const t = p.toLowerCase();
+        const [r, c] = rc(from);
+        const out = [];
+        const canLand = (rr, cc) => onBoard(rr, cc) && (!b[idx(rr, cc)] || sideOf(b[idx(rr, cc)]) !== side);
+        const add = (rr, cc) => { if (canLand(rr, cc)) out.push(idx(rr, cc)); };
+
+        if (t === 'k') {
+          ORTH.forEach(([dr, dc]) => { if (inPalace(r + dr, c + dc, side)) add(r + dr, c + dc); });
+        } else if (t === 'a') {
+          DIAG.forEach(([dr, dc]) => { if (inPalace(r + dr, c + dc, side)) add(r + dr, c + dc); });
+        } else if (t === 'b') {
+          // 相（象）走田字，不能過河，象眼被塞住不能走
+          DIAG.forEach(([dr, dc]) => {
+            const rr = r + 2 * dr;
+            const cc = c + 2 * dc;
+            if (onBoard(rr, cc) && ownHalf(rr, side) && !b[idx(r + dr, c + dc)]) add(rr, cc);
+          });
+        } else if (t === 'n') {
+          // 馬走日，蹩馬腳不能走
+          ORTH.forEach(([dr, dc]) => {
+            if (!onBoard(r + dr, c + dc) || b[idx(r + dr, c + dc)]) return;
+            if (dr) [-1, 1].forEach((s) => add(r + 2 * dr, c + s));
+            else [-1, 1].forEach((s) => add(r + s, c + 2 * dc));
+          });
+        } else if (t === 'r' || t === 'c') {
+          ORTH.forEach(([dr, dc]) => {
+            let rr = r + dr;
+            let cc = c + dc;
+            let jumped = false;
+            while (onBoard(rr, cc)) {
+              const q = b[idx(rr, cc)];
+              if (!jumped) {
+                if (!q) out.push(idx(rr, cc));
+                else if (t === 'r') {
+                  if (sideOf(q) !== side) out.push(idx(rr, cc));
+                  break;
+                } else jumped = true; // 炮架
+              } else if (q) {
+                if (sideOf(q) !== side) out.push(idx(rr, cc)); // 炮打隔子
+                break;
+              }
+              rr += dr;
+              cc += dc;
+            }
+          });
+        } else if (t === 'p') {
+          const fwd = side === 0 ? -1 : 1;
+          add(r + fwd, c);
+          if (!ownHalf(r, side)) {
+            add(r, c - 1);
+            add(r, c + 1);
+          }
+        }
+        return out;
+      }
+
+      // 王不見王：兩個將帥在同一直線且中間沒有棋子
+      function kingsFacing(b) {
+        const rk = b.indexOf('K');
+        const bk = b.indexOf('k');
+        if (rk < 0 || bk < 0) return false;
+        const [r1, c1] = rc(bk);
+        const [r2, c2] = rc(rk);
+        if (c1 !== c2) return false;
+        for (let r = r1 + 1; r < r2; r += 1) if (b[idx(r, c1)]) return false;
+        return true;
+      }
+
+      function inCheck(b, side) {
+        const king = b.indexOf(side === 0 ? 'K' : 'k');
+        if (king < 0) return true;
+        for (let i = 0; i < b.length; i += 1) {
+          if (b[i] && sideOf(b[i]) !== side && pseudoMoves(b, i).includes(king)) return true;
+        }
+        return false;
+      }
+
+      function applyBoard(b, from, to) {
+        const nb = b.slice();
+        nb[to] = nb[from];
+        nb[from] = '';
+        return nb;
+      }
+
+      // 走了之後自己不能被將，也不能王見王
+      function legalMoves(s, from) {
+        const p = s.b[from];
+        if (!p || sideOf(p) !== s.turn) return [];
+        return pseudoMoves(s.b, from).filter((to) => {
+          const nb = applyBoard(s.b, from, to);
+          return !inCheck(nb, s.turn) && !kingsFacing(nb);
+        });
+      }
+
+      function hasAnyMove(s) {
+        for (let i = 0; i < s.b.length; i += 1) {
+          if (s.b[i] && sideOf(s.b[i]) === s.turn && legalMoves(s, i).length) return true;
+        }
+        return false;
+      }
+
+      // 中文記譜：炮二平五、馬８進７
+      function notation(b, from, to) {
+        const p = b[from];
+        const side = sideOf(p);
+        const t = p.toLowerCase();
+        const [r1, c1] = rc(from);
+        const [r2, c2] = rc(to);
+        const fileNo = (c) => (side === 0 ? RED_NUM[8 - c] : BLACK_NUM[c]);
+        const stepNo = (n) => (side === 0 ? RED_NUM[n - 1] : BLACK_NUM[n - 1]);
+        const forward = side === 0 ? r2 < r1 : r2 > r1;
+
+        // 同一直線上有同樣的棋子：用前／後
+        let head = `${CHAR[p]}${fileNo(c1)}`;
+        const same = [];
+        for (let r = 0; r < ROWS; r += 1) if (b[idx(r, c1)] === p) same.push(r);
+        if (same.length >= 2) {
+          const order = side === 0 ? same : same.slice().reverse(); // 從己方看過去，前面的先
+          const pos = order.indexOf(r1);
+          const tag = same.length === 2 ? ['前', '後'][pos] : ['前', '中', '後', '四', '五'][pos] || '後';
+          head = `${tag}${CHAR[p]}`;
+        }
+
+        if (r1 === r2) return `${head}平${fileNo(c2)}`;
+        const dir = forward ? '進' : '退';
+        if ('nab'.includes(t)) return `${head}${dir}${fileNo(c2)}`;
+        return `${head}${dir}${stepNo(Math.abs(r2 - r1))}`;
+      }
+
+      /* ================= 畫面 ================= */
+      function boardSVG() {
+        // viewBox 90 × 100，交叉點在 (5 + 10c, 5 + 10r)
+        const X = (c) => 5 + 10 * c;
+        const Y = (r) => 5 + 10 * r;
+        let d = '';
+        for (let r = 0; r < ROWS; r += 1) d += `M${X(0)} ${Y(r)}H${X(8)}`;
+        for (let c = 0; c < COLS; c += 1) {
+          if (c === 0 || c === 8) d += `M${X(c)} ${Y(0)}V${Y(9)}`;
+          else d += `M${X(c)} ${Y(0)}V${Y(4)}M${X(c)} ${Y(5)}V${Y(9)}`;
+        }
+        // 九宮斜線
+        d += `M${X(3)} ${Y(0)}L${X(5)} ${Y(2)}M${X(5)} ${Y(0)}L${X(3)} ${Y(2)}`;
+        d += `M${X(3)} ${Y(7)}L${X(5)} ${Y(9)}M${X(5)} ${Y(7)}L${X(3)} ${Y(9)}`;
+        // 炮、兵位置的小記號
+        const marks = [];
+        [[2, 1], [2, 7], [7, 1], [7, 7], [3, 0], [3, 2], [3, 4], [3, 6], [3, 8], [6, 0], [6, 2], [6, 4], [6, 6], [6, 8]].forEach(([r, c]) => {
+          [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(([sx, sy]) => {
+            if ((c === 0 && sx < 0) || (c === 8 && sx > 0)) return;
+            const x = X(c) + sx * 1.2;
+            const y = Y(r) + sy * 1.2;
+            marks.push(`M${x + sx * 2.2} ${y}H${x}V${y + sy * 2.2}`);
+          });
+        });
+        return `<svg viewBox="0 0 90 100" aria-hidden="true">
+          <rect x="${X(0)}" y="${Y(0)}" width="80" height="90" fill="none" stroke="#6b3a17" stroke-width="0.9"/>
+          <path d="${d}" stroke="#7a4a1c" stroke-width="0.45" fill="none"/>
+          <path d="${marks.join('')}" stroke="#7a4a1c" stroke-width="0.4" fill="none"/>
+          <text x="25" y="52.6" font-size="5.2" fill="#7a4a1c" text-anchor="middle" font-weight="700" font-family="Kaiti TC, STKaiti, BiauKai, KaiTi, serif" letter-spacing="3">楚 河</text>
+          <text x="65" y="52.6" font-size="5.2" fill="#7a4a1c" text-anchor="middle" font-weight="700" font-family="Kaiti TC, STKaiti, BiauKai, KaiTi, serif" letter-spacing="3">漢 界</text>
+        </svg>`;
+      }
+      const SVG = boardSVG();
+
+      function render(ctx) {
+        const s = ctx.state;
+        const ui = ctx.ui;
+        const targets = new Set(ui.moves || []);
+        const checkSq = inCheck(s.b, s.turn) ? s.b.indexOf(s.turn === 0 ? 'K' : 'k') : -1;
+        let html = SVG;
+        for (let i = 0; i < s.b.length; i += 1) {
+          const [r, c] = rc(i);
+          const p = s.b[i];
+          const isLast = s.last && s.last.includes(i);
+          const cls = ['bg-cell', 'xq-cell', ui.sel === i ? 'sel' : '', i === checkSq ? 'check' : '', isLast && p ? 'last' : ''].join(' ');
+          const label = `第 ${r + 1} 列第 ${c + 1} 行${p ? ` ${sideOf(p) === 0 ? '紅' : '黑'}${CHAR[p]}` : ''}`;
+          let inner = '';
+          if (isLast && !p) inner += '<span class="xq-last"></span>';
+          if (p) inner += `<span class="xq-pc ${sideOf(p) === 0 ? 'red' : 'black'} ${ctx.flipTop && sideOf(p) === 1 ? 'rot' : ''}">${CHAR[p]}</span>`;
+          if (targets.has(i) && ctx.options.showHints) inner += p ? '<span class="bg-ring"></span>' : '<span class="xq-mark"></span>';
+          html += `<button type="button" class="${cls}" style="left:${(c * 100) / 9}%;top:${r * 10}%" data-sq="${i}" aria-label="${label}">${inner}</button>`;
+        }
+        ctx.board.innerHTML = html;
+      }
+
+      function onClick(ctx, e) {
+        const btn = e.target.closest('[data-sq]');
+        if (!btn) return;
+        const i = Number(btn.dataset.sq);
+        const s = ctx.state;
+        const ui = ctx.ui;
+        if (ui.moves && ui.moves.includes(i)) {
+          play(ctx, ui.sel, i);
+          return;
+        }
+        const p = s.b[i];
+        if (p && sideOf(p) === s.turn) {
+          ui.sel = i;
+          ui.moves = legalMoves(s, i);
+          Party.sound.tick();
+          if (!ui.moves.length) ctx.toast('這顆現在動不了');
+        } else {
+          ctx.ui = {};
+          if (p) ctx.toast(`現在輪到${s.turn === 0 ? '紅' : '黑'}方`);
+        }
+        ctx.rerender();
+      }
+
+      function play(ctx, from, to) {
+        const s = ctx.state;
+        const mover = s.turn;
+        const victim = 1 - mover;
+        const captured = s.b[to];
+        const log = notation(s.b, from, to);
+        const nb = applyBoard(s.b, from, to);
+        const captures = [s.captured[0].slice(), s.captured[1].slice()];
+        if (captured) captures[mover].push(captured);
+        const next = { b: nb, turn: victim, last: [from, to], captured: captures, quiet: captured ? 0 : s.quiet + 1 };
+        const check = inCheck(nb, victim);
+        const anyMove = hasAnyMove(next);
+
+        const drinks = [];
+        if (captured && ctx.options.captureDrink) {
+          drinks.push({ side: victim, n: VALUE[captured.toLowerCase()], why: `${CHAR[captured]}被吃` });
+        }
+        if (check && anyMove && ctx.options.checkDrink) drinks.push({ side: victim, n: 1, why: '被將軍' });
+        ctx.commit(next, { log: check ? `${log}（將）` : log, drinks, sound: captured ? 'coin' : 'tick' });
+        if (!drinks.length && check && anyMove) ctx.toast('將軍！');
+
+        if (!anyMove) {
+          ctx.end({ winner: mover, reason: check ? '將死' : '困斃（無子可動）' });
+        } else if (!nb.some((p) => p && 'RNCPrncp'.includes(p))) {
+          ctx.end({ winner: null, reason: '雙方都沒有能過河的棋子' });
+        } else if (next.quiet >= 120) {
+          ctx.end({ winner: null, reason: '60 回合沒有吃子' });
+        }
+      }
+
+      BoardGame.mount({
+        key: 'xiangqi',
+        title: '🀄 象棋',
+        theme: 'text-red-300',
+        sides: [
+          { label: '紅方', chip: '#dc2626' },
+          { label: '黑方', chip: '#111827' },
+        ],
+        rules: [
+          '兩個人用同一台手機／平板／電腦對戰，<b class="text-red-300">紅方先走</b>。',
+          '完整規則：馬走日（蹩馬腳）、象飛田（塞象眼、不過河）、炮打隔子、兵過河可橫走、王不見王。',
+          '將死或困斃（無子可走）都算輸；長將、長捉請大家自己口頭判。',
+          '<b class="text-red-300">被吃子要喝</b>：兵卒 1 口、士象 2 口、馬炮 3 口、車 4 口。',
+          '輸的人<b class="text-red-300">乾一杯</b>；和棋各喝 3 口；悔棋的人喝 1 口。',
+        ],
+        options: [
+          { id: 'captureDrink', label: '🍺 被吃子罰喝', desc: '依被吃掉的棋子價值喝', default: true },
+          { id: 'checkDrink', label: '⚔️ 被將軍喝 1 口', desc: '更刺激，也更容易醉', default: false },
+          { id: 'showHints', label: '💡 顯示可走位置', desc: '新手友善，高手可以關掉', default: true, live: true },
+          { id: 'faceToFace', label: '🔄 面對面坐', desc: '手機平放桌上時，黑方的字和名字轉 180°', default: false, live: true },
+        ],
+        allowDraw: true,
+        newState: initialState,
+        validate: (s) => Array.isArray(s.b) && s.b.length === 90 && s.b.includes('K') && s.b.includes('k'),
+        render,
+        onClick,
+        status(ctx) {
+          const s = ctx.state;
+          const name = Party.escapeHTML(ctx.players[s.turn]);
+          return inCheck(s.b, s.turn)
+            ? `⚔️ <b class="text-red-300">將軍！</b> ${name} 快應將`
+            : `輪到 <b>${name}</b>（${s.turn === 0 ? '紅' : '黑'}方）`;
+        },
+        barExtra(ctx, side) {
+          const list = ctx.state.captured[side];
+          if (!list.length) return '';
+          const order = 'rncabp';
+          return `<span class="xq-cap ${side === 0 ? 'text-gray-200' : 'text-red-300'}">${list
+            .slice()
+            .sort((a, b) => order.indexOf(a.toLowerCase()) - order.indexOf(b.toLowerCase()))
+            .map((p) => CHAR[p])
+            .join('')}</span>`;
+        },
+      });
+
+      window.__xiangqi = { initialState, legalMoves, inCheck, kingsFacing, notation, hasAnyMove };
+    })();
+  </script>
+</body>
+</html>

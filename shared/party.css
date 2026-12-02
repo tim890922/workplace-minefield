@@ -162,3 +162,63 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
   .float-y, .pop, .shake, .attention, .sheet-up, .flip-in, .count-pop, .nudge { animation: none; }
 }
+
+/* =========================================================
+ * RWD：手機為主，平板、電腦開也好看
+ * ========================================================= */
+
+/* 平板、電腦：一般遊戲頁的內容欄稍微加寬（各頁用 .page-shell / .app-shell + max-w-md） */
+@media (min-width: 768px) {
+  .page-shell.max-w-md,
+  .app-shell.max-w-md {
+    max-width: 34rem;
+  }
+  /* 底部彈出卡片、偷看畫面也跟著加寬 */
+  #party-sheet [data-panel],
+  #sheet-panel {
+    max-width: 34rem;
+  }
+}
+
+/* 直立的平板：螢幕又寬又高，整體字級放大一點（Tailwind 用 rem，會跟著等比放大） */
+@media (min-width: 768px) and (min-height: 1000px) {
+  html { font-size: 17px; }
+}
+@media (min-width: 1024px) and (min-height: 1200px) {
+  html { font-size: 18px; }
+}
+
+/* 電腦：底部卡片不貼底，改成浮在下方的圓角卡片 */
+@media (min-width: 1024px) and (pointer: fine) {
+  #party-sheet [data-panel],
+  #sheet-panel {
+    bottom: 1.5rem;
+    border-radius: 1.5rem;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    padding-bottom: 20px;
+  }
+}
+
+/* 有滑鼠的裝置：按鈕、連結都顯示手指游標 */
+@media (hover: hover) and (pointer: fine) {
+  button:not(:disabled),
+  a[href],
+  label:has(> input[type="checkbox"]) {
+    cursor: pointer;
+  }
+}
+
+/* 鍵盤操作時看得到焦點 */
+:focus-visible {
+  outline: 3px solid rgba(56, 189, 248, 0.9);
+  outline-offset: 2px;
+}
+
+/* 手機橫放（很矮）：減少上下留白 */
+@media (orientation: landscape) and (max-height: 500px) {
+  .app-shell,
+  .page-shell {
+    padding-top: max(8px, env(safe-area-inset-top));
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+}

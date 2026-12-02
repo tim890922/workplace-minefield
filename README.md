@@ -1,10 +1,10 @@
 # 下班乾杯遊戲間 🍻
 
-同事聚會小酌時，大家圍著**一台手機**輪流玩的派對小遊戲合輯。
+同事聚會小酌時，大家圍著**一台手機**（平板、電腦也可以）輪流玩的派對小遊戲合輯。
 
 👉 **線上玩：** https://tim890922.github.io/workplace-minefield/
 
-首頁有 15 款遊戲，分成四區：
+首頁有 18 款遊戲，分成五區：
 
 | 區 | 遊戲 | 人數 | 一句話 |
 |---|---|---|---|
@@ -23,6 +23,9 @@
 | 🃏 牌桌桌遊 | 🎲 [喝酒大富翁](https://tim890922.github.io/workplace-minefield/monopoly/index.html) | 2–8 人 | 擲骰子繞一圈、買地蓋房，踩到別人的地就喝 |
 | | 🔼 [比大小](https://tim890922.github.io/workplace-minefield/high-low/index.html) | 2–12 人 | 猜下一張牌大或小，猜錯把累積的賭注喝完 |
 | | 🃏 [酒令卡牌](https://tim890922.github.io/workplace-minefield/drink-cards/index.html) | 2 人以上 | 抽牌照規則喝，第 4 張 K 喝光國王杯 |
+| ♟️ 棋類對戰 | ♟️ [西洋棋](https://tim890922.github.io/workplace-minefield/chess/index.html) | 2 人 | 完整規則，被吃子照棋子價值喝，輸的乾杯 |
+| | 🀄 [象棋](https://tim890922.github.io/workplace-minefield/xiangqi/index.html) | 2 人 | 楚河漢界，被吃子照棋子價值喝，將死乾杯 |
+| | ⚫ [五子棋](https://tim890922.github.io/workplace-minefield/gomoku/index.html) | 2 人 | 先連成五子就贏，輸的人乾一杯 |
 
 大部分新遊戲共用同一份玩家名單，在任一款輸入名字後，其他遊戲會沿用。
 
@@ -63,6 +66,16 @@
 
 題庫參考網路上常見的真心話大冒險題目整理並改寫成台灣用語，四個題池（一般／18 禁 × 真心話／大冒險）各 70 題，放在 [`truth-or-dare/questions.js`](truth-or-dare/questions.js)，想加題目直接編輯即可。同一場遊戲中題目會洗牌依序抽，不會馬上重複。
 
+## ♟️ 棋類對戰（西洋棋／象棋／五子棋）
+
+兩個人用同一台裝置面對面下，三款共用同一套介面（`shared/board-game.js`）：
+
+- **規則完整**：西洋棋有入堡、吃過路兵、升變、將死／逼和、三次重複、50 步和棋；象棋有蹩馬腳、塞象眼、炮打隔子、兵過河橫走、王不見王，將死或困斃都算輸；五子棋 15×15，可選「剛好五子才算贏」。
+- **罰喝**：輸的人乾一杯；提和被接受各喝 3 口；悔棋的人喝 1 口。西洋棋、象棋可開「被吃子罰喝」（依棋子價值）和「被將軍喝 1 口」；五子棋可開「被連成四子喝 1 口」。
+- **操作**：點棋子會標出能走的位置（可關掉）；五子棋在手機上預設「點兩下才落子」避免誤觸；電腦可用 Ctrl/⌘+Z 悔棋、Esc 取消選取。
+- **面對面坐**：手機平放桌上時，對面玩家的名字（和象棋、西洋棋的棋子）轉 180°。
+- **棋譜與存檔**：側欄記錄棋譜（象棋用中文記譜，如「炮八平五」），每一步自動存檔，可以「繼續上一局」；再來一局會自動交換先後手。
+
 ## 其他 12 款玩法摘要
 
 - **🔢 終極密碼**：範圍 1–50／100／200／1000，猜到範圍外會被擋下；範圍只剩密碼本身時，下一位直接中獎。
@@ -84,12 +97,14 @@ index.html                  首頁（遊戲清單在檔案裡的 SECTIONS 陣列
 shared/party.js             共用工具：亂數、localStorage、圖示、音效、震動、螢幕常亮，
                             以及新遊戲用的底部卡片、喝酒特效、18 禁確認、牌組、
                             共用玩家名單、輪流偷看、3-2-1 倒數
-shared/party.css            共用基底樣式與動畫
+shared/party.css            共用基底樣式、動畫與 RWD（平板、電腦版面）
+shared/board-game.js        棋類共用框架：設定、玩家列、悔棋、提和、認輸、罰喝、棋譜、存檔
+shared/board-game.css       棋類共用版面（手機上下排、電腦左右排）
 <遊戲>/index.html           每款遊戲一個資料夾
 <遊戲>/data.js              題庫、詞庫（有的遊戲才有；真心話大冒險是 questions.js）
 ```
 
-遊戲資料夾：`minefield`、`monopoly`、`truth-or-dare`、`guess-number`、`finger-roulette`、`hot-potato`、`quick-tap`、`most-likely`、`never-have-i-ever`、`kings-game`、`undercover`、`forehead-guess`、`draw-guess`、`high-low`、`drink-cards`。
+遊戲資料夾：`minefield`、`monopoly`、`truth-or-dare`、`guess-number`、`finger-roulette`、`hot-potato`、`quick-tap`、`most-likely`、`never-have-i-ever`、`kings-game`、`undercover`、`forehead-guess`、`draw-guess`、`high-low`、`drink-cards`、`chess`、`xiangqi`、`gomoku`。
 
 所有題庫、詞庫都是依常見玩法自行整理、改寫成台灣用語，想加題目直接編輯對應的 `data.js` 即可。
 
@@ -100,6 +115,7 @@ shared/party.css            共用基底樣式與動畫
 - 音效：Web Audio API 即時合成，沒有任何音檔；所有遊戲共用同一個音效開關。
 - 震動：`navigator.vibrate`（Android Chrome 支援；iOS Safari 不支援，會自動略過）。
 - 螢幕常亮：支援 Screen Wake Lock 的瀏覽器在遊戲進行中不會自動熄螢幕。
+- RWD：以手機為主；平板加寬內容欄並放大字級，電腦版首頁改成多欄，棋類改成「棋盤左、資訊右」，棋盤大小會依螢幕高度自動縮放。
 - 所有腳本都是一般的 `<script>`（不是 ES module），所以直接雙擊打開 HTML 也能玩。
 
 ## 本機執行

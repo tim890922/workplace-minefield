@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0f1a" />
-  <meta name="description" content="同事聚會小酌用的單機派對遊戲合輯：一台手機大家輪流玩，踩地雷、大富翁、真心話大冒險、終極密碼、誰最可能……" />
+  <meta name="description" content="同事聚會小酌用的單機派對遊戲合輯：一台手機、平板或電腦大家輪流玩，踩地雷、大富翁、真心話大冒險、西洋棋、象棋、五子棋……" />
   <title>下班乾杯遊戲間</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8D%BB%3C/text%3E%3C/svg%3E" />
 
@@ -39,6 +39,17 @@
         inset 0 1px 0 rgba(255, 255, 255, 0.18),
         0 14px 28px -14px rgba(0, 0, 0, 0.8);
     }
+    /* 電腦：滑鼠移上去浮起來 */
+    @media (hover: hover) and (pointer: fine) {
+      .game-card { transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease; }
+      .game-card:hover {
+        transform: translateY(-4px);
+        filter: brightness(1.08);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.25),
+          0 22px 36px -16px rgba(0, 0, 0, 0.9);
+      }
+    }
 
     @keyframes bob {
       0%, 100% { transform: translateY(0) rotate(-4deg); }
@@ -50,7 +61,8 @@
       from { opacity: 0; transform: translateY(14px); }
       to   { opacity: 1; transform: translateY(0); }
     }
-    .rise { animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+    /* 用 backwards：動畫結束後不鎖住 transform，hover 浮起、按下縮小才有效 */
+    .rise { animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.3, 1) backwards; }
 
     @media (prefers-reduced-motion: reduce) {
       .bob, .rise { animation: none; }
@@ -59,15 +71,15 @@
 </head>
 
 <body class="bg-glow text-gray-100 antialiased">
-  <div class="page-shell mx-auto flex w-full max-w-md flex-col gap-5">
+  <div class="page-shell mx-auto flex w-full max-w-[28rem] flex-col gap-5 md:max-w-3xl md:gap-7 xl:max-w-6xl">
 
     <header class="flex items-start justify-between gap-3 pt-2">
       <div>
         <p class="text-sm font-bold tracking-[0.3em] text-pink-300/80">AFTER WORK PARTY</p>
-        <h1 class="neon-title mt-1 text-[2.1rem] font-black leading-tight tracking-wide text-amber-200">
+        <h1 class="neon-title mt-1 text-[2.1rem] font-black leading-tight tracking-wide text-amber-200 md:text-5xl">
           下班乾杯遊戲間 🍻
         </h1>
-        <p class="mt-1.5 text-sm text-gray-400">手機放桌上，大家輪流點。<span id="game-count"></span>款遊戲，挑一個開喝！</p>
+        <p class="mt-1.5 text-sm text-gray-400 md:text-base">手機、平板放桌上，大家輪流點。<span id="game-count"></span> 款遊戲，挑一個開喝！</p>
       </div>
       <button
         id="sound-toggle"
@@ -76,14 +88,14 @@
       ></button>
     </header>
 
-    <main id="sections" class="flex flex-col gap-6" aria-label="遊戲列表"></main>
+    <main id="sections" class="flex flex-col gap-6 md:gap-8" aria-label="遊戲列表"></main>
 
-    <section class="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm leading-relaxed text-gray-300">
+    <section class="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm leading-relaxed text-gray-300 md:p-5 md:text-base">
       <h2 class="mb-1 flex items-center gap-1.5 font-bold text-gray-100">📱 怎麼玩</h2>
       <ul class="list-disc space-y-0.5 pl-5">
-        <li>所有遊戲都只要<strong class="text-amber-200">一台手機</strong>，放在桌子中間輪流操作。</li>
+        <li>所有遊戲都只要<strong class="text-amber-200">一台手機</strong>（平板、電腦也可以），放在桌子中間輪流操作。</li>
         <li>玩家名字輸入一次，大部分遊戲都會沿用。</li>
-        <li>遊戲中螢幕會保持常亮；大富翁會自動存檔，不小心關掉也能接著玩。</li>
+        <li>遊戲中螢幕會保持常亮；大富翁和棋類會自動存檔，不小心關掉也能接著玩。</li>
         <li>喝不下可以改成喝水或做伏地挺身，開心最重要。</li>
       </ul>
     </section>
@@ -138,13 +150,25 @@
             { href: 'drink-cards/index.html', emoji: '🃏', name: '酒令卡牌', desc: '抽牌照規則喝，第 4 張 K 喝光國王杯', players: '2 人以上', from: 'from-teal-500', to: 'to-green-800' },
           ],
         },
+        {
+          title: '♟️ 棋類對戰',
+          sub: '兩人單挑，旁邊的人下注',
+          games: [
+            { href: 'chess/index.html', emoji: '♟️', name: '西洋棋', desc: '完整規則，被吃子照價值喝，輸的乾杯', players: '2 人', id: 'chess', from: 'from-amber-600', to: 'to-stone-800' },
+            { href: 'xiangqi/index.html', emoji: '🀄', name: '象棋', desc: '楚河漢界，被吃子照價值喝，將死乾杯', players: '2 人', id: 'xiangqi', from: 'from-red-600', to: 'to-amber-900' },
+            { href: 'gomoku/index.html', emoji: '⚫', name: '五子棋', desc: '先連成五子就贏，輸的人乾一杯', players: '2 人', id: 'gomoku', from: 'from-yellow-600', to: 'to-neutral-800' },
+          ],
+        },
       ];
 
       const esc = Party.escapeHTML;
-      const hasMonopolySave = (() => {
-        const save = Party.store.getJSON('workplace-minefield:monopoly:save');
-        return !!(save && save.phase === 'playing');
-      })();
+      // 有沒有可以「繼續上一局」的存檔
+      const hasSave = (id) => {
+        const save = Party.store.getJSON(`workplace-minefield:${id}:save`);
+        if (!save) return false;
+        if (id === 'monopoly') return save.phase === 'playing';
+        return !save.over && Array.isArray(save.history) && save.history.length > 0;
+      };
 
       let delay = 0;
       document.getElementById('sections').innerHTML = SECTIONS.map(
@@ -154,22 +178,22 @@
             <h2 class="text-lg font-black text-gray-100">${section.title}</h2>
             <p class="text-xs text-gray-500">${section.sub}</p>
           </div>
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-4 xl:grid-cols-5">
             ${section.games
               .map((g) => {
                 delay += 0.04;
                 return `
               <a href="${g.href}" aria-label="${esc(g.name)}：${esc(g.desc)}"
-                class="game-card rise relative flex min-h-[9.5rem] flex-col overflow-hidden rounded-3xl border border-white/20 bg-gradient-to-br ${g.from} ${g.to} p-3.5 transition-transform active:scale-[0.96]"
+                class="game-card rise relative flex min-h-[9.5rem] flex-col overflow-hidden rounded-3xl border border-white/20 bg-gradient-to-br ${g.from} ${g.to} p-3.5 transition-transform focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-amber-300 active:scale-[0.96] md:min-h-[11rem] md:p-4"
                 style="animation-delay:${delay.toFixed(2)}s">
                 <div class="pointer-events-none absolute -right-5 -top-6 h-20 w-20 rounded-full bg-white/15 blur-xl"></div>
                 <div class="flex items-start justify-between gap-1">
                   <span class="bob flex h-11 w-11 items-center justify-center rounded-2xl bg-black/20 text-[1.7rem]" aria-hidden="true" style="animation-delay:-${(delay * 7).toFixed(1)}s">${g.emoji}</span>
-                  ${g.id === 'monopoly' && hasMonopolySave ? '<span class="rounded-full bg-amber-300 px-2 py-0.5 text-[10px] font-black text-gray-900">繼續上一局</span>' : ''}
+                  ${g.id && hasSave(g.id) ? '<span class="rounded-full bg-amber-300 px-2 py-0.5 text-[10px] font-black text-gray-900">繼續上一局</span>' : ''}
                   ${g.adult ? '<span class="rounded-full bg-black/30 px-1.5 py-0.5 text-[10px] font-black text-white/90">🔞 可選</span>' : ''}
                 </div>
-                <h3 class="mt-2 text-[1.05rem] font-black leading-tight text-white">${esc(g.name)}</h3>
-                <p class="mt-0.5 text-xs leading-snug text-white/85">${esc(g.desc)}</p>
+                <h3 class="mt-2 text-[1.05rem] font-black leading-tight text-white md:text-lg">${esc(g.name)}</h3>
+                <p class="mt-0.5 text-xs leading-snug text-white/85 md:text-sm">${esc(g.desc)}</p>
                 <span class="mt-auto pt-2 text-[11px] font-bold text-white/80">👥 ${esc(g.players)}</span>
               </a>`;
               })

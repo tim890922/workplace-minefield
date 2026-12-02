@@ -1,0 +1,166 @@
+/* 兩人棋類遊戲共用版面（搭配 shared/board-game.js） */
+
+/* 手機：棋盤在上、按鈕棋譜在下；平板直放：加寬；電腦、平板橫放：棋盤左、資訊右 */
+.bg-game.max-w-md { max-width: 28rem; }
+@media (min-width: 640px) {
+  .bg-game.max-w-md { max-width: 40rem; }
+}
+@media (min-width: 1024px) {
+  .bg-game.max-w-md { max-width: 72rem; }
+}
+
+.bg-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* 棋盤欄寬 = 可用高度 × 棋盤長寬比，但不超過畫面寬，也不小於 18rem（太矮就捲動） */
+.bg-board-col {
+  --bg-chrome: 14rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: max(min(100%, 18rem), min(100%, calc((100vh - var(--bg-chrome)) * var(--board-aspect, 1))));
+  width: max(min(100%, 18rem), min(100%, calc((100dvh - var(--bg-chrome)) * var(--board-aspect, 1))));
+  margin: 0 auto;
+}
+
+.bg-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+@media (min-width: 1024px) {
+  .bg-layout {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 1.5rem;
+  }
+  .bg-board-col {
+    --bg-chrome: 12.5rem;
+    margin: 0;
+    flex: 0 1 auto;
+  }
+  .bg-side {
+    flex: 0 0 18rem;
+    margin: 0;
+    position: sticky;
+    top: 1rem;
+  }
+}
+
+.bg-board-wrap {
+  position: relative;
+  width: 100%;
+}
+.bg-board {
+  position: relative;
+  width: 100%;
+  aspect-ratio: var(--board-aspect, 1);
+}
+
+/* 玩家列 */
+.bg-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 3.1rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.3);
+  transition: box-shadow 0.2s, background-color 0.2s;
+}
+.bg-bar.active {
+  background: rgba(251, 191, 36, 0.12);
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.75);
+}
+.bg-bar.won {
+  background: rgba(16, 185, 129, 0.15);
+  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.8);
+}
+.bg-bar.flipped { transform: rotate(180deg); }
+.bg-turn-chip {
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: #fbbf24;
+  color: #1f1300;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 900;
+}
+
+/* 棋盤上方的提示 */
+.bg-toast {
+  pointer-events: none;
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  z-index: 30;
+  max-width: 86%;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: rgba(3, 7, 18, 0.9);
+  padding: 0.5rem 1rem;
+  text-align: center;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #fde68a;
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.4), 0 10px 30px rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.bg-toast.show { opacity: 1; }
+
+.bg-log {
+  max-height: 9rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@media (min-width: 1024px) {
+  .bg-log { max-height: calc(100dvh - 20rem); }
+}
+
+/* 棋盤上可以點的格子 */
+.bg-cell {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.bg-cell:focus-visible {
+  outline: 3px solid #38bdf8;
+  outline-offset: -3px;
+  z-index: 5;
+}
+
+/* 可走的點、可吃的圈 */
+.bg-dot {
+  width: 30%;
+  height: 30%;
+  border-radius: 50%;
+  background: rgba(16, 185, 129, 0.75);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
+  pointer-events: none;
+}
+.bg-ring {
+  position: absolute;
+  inset: 6%;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 4px rgba(239, 68, 68, 0.85);
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .bg-cell:hover .bg-dot { transform: scale(1.25); }
+}
